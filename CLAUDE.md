@@ -57,8 +57,9 @@ as identical copies; before that, a single `Player.py` was shared by
 both layers. They may now diverge. The bridge copies fields explicitly,
 so a new field needed by the engine must be added to the engine
 `Player` *and* passed in `convert_to_pairing_format`. Bug fixes to
-shared logic (e.g. `color_streak`) must be applied to the engine copy,
-and to the state copy only if state code calls it.
+shared methods (`color_streak`, `color_preference`, `has_played`) go
+into both copies, so they never disagree on the same history. Only the
+engine calls them today.
 
 ## Commands
 

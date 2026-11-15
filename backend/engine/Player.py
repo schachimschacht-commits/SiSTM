@@ -35,25 +35,26 @@ class Player:
     
     def color_streak(self) -> tuple[str, int]:
         """
-        Returns the current color streak.
-        Returns: (color, length) - e.g., ('W', 2) means 2 whites in a row
+        Returns the current color streak over games actually played.
+
+        Rounds without a colour ('bye' entries, including late-entry
+        padding) are skipped, as FIDE colour history ignores unplayed
+        rounds: W, bye, W counts as two Whites in a row.
+
+        Returns: (color, length) - e.g., ('W', 2) means 2 whites in a row;
+        ('', 0) if no game has been played yet.
         """
-        if not self.colors:
+        played_colors = [c for c in self.colors if c != 'bye']
+        if not played_colors:
             return ('', 0)
-        
-        last_color = self.colors[-1]
-        if last_color == 'bye':
-            if len(self.colors) < 2:
-                return ('', 0)
-            last_color = self.colors[-2]
-        
-        streak = 1
-        for i in range(len(self.colors) - 2, -1, -1):
-            if self.colors[i] == last_color:
-                streak += 1
-            elif self.colors[i] != 'bye':
+
+        last_color = played_colors[-1]
+        streak = 0
+        for color in reversed(played_colors):
+            if color != last_color:
                 break
-        
+            streak += 1
+
         return (last_color, streak)
     
     def has_played(self, opponent_name: str) -> bool:

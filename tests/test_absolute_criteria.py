@@ -72,11 +72,9 @@ def test_only_byes_means_no_color_history() -> None:
     assert check_color_constraint(player, "B")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug (NEXT_STEPS.md P0-1): Player.color_streak() double-counts the "
-    "last real color when the history ends in 'bye', so ['W','B','bye'] is "
-    "treated as two Blacks in a row and Black is wrongly forbidden."
-))
+# Regression (v1.2 fix): color_streak used to double-count the last real
+# color when the history ended in 'bye', so ['W','B','bye'] was treated as
+# two Blacks in a row and Black was wrongly forbidden.
 @pytest.mark.parametrize("colors, allowed", [
     (["W", "B", "bye"], "B"),
     (["W", "bye"], "W"),
@@ -85,6 +83,20 @@ def test_single_color_before_trailing_bye_is_not_a_streak(colors, allowed) -> No
     player = make_player("A", colors=colors)
     assert player.color_streak() == (colors[-2], 1)
     assert check_color_constraint(player, allowed)
+
+
+@pytest.mark.parametrize("colors, expected", [
+    ([], ("", 0)),
+    (["bye"], ("", 0)),
+    (["bye", "bye"], ("", 0)),               # late entrant, no game yet
+    (["W"], ("W", 1)),
+    (["B", "W", "W"], ("W", 2)),
+    (["W", "bye", "W"], ("W", 2)),           # unplayed rounds are skipped
+    (["bye", "B", "bye", "B", "bye"], ("B", 2)),
+    (["W", "W", "W", "B"], ("B", 1)),
+])
+def test_color_streak_counts_played_games_only(colors, expected) -> None:
+    assert make_player("A", colors=colors).color_streak() == expected
 
 
 def test_can_assign_colors_when_streaks_are_opposite() -> None:

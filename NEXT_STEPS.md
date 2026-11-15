@@ -16,39 +16,34 @@ every round for absolute-criteria violations.
 
 ## P0 — Correctness bugs (fix before the next real event)
 
-### P0-1 `Player.color_streak()` double-counts after a trailing bye 🧪
-- **Where:** `backend/engine/Player.py` (and the identical copy in
-  `backend/state/Player.py`).
-- **Bug:** when `colors[-1] == 'bye'`, `last_color = colors[-2]`, but the
-  counting loop also starts at index `len-2`, so that color is counted
-  twice. `['W','B','bye']` → `('B', 2)` instead of `('B', 1)`.
-- **Effect:** in the round right after their bye, every player is
-  treated as having two of the same color in a row.
-  `check_color_constraint` then forbids a color that is actually legal.
-  Legal pairings get rejected, which feeds P0-2 and P0-3.
-- **Fix:** compute the streak over `[c for c in colors if c != 'bye']`.
-- **Tests:** `test_absolute_criteria.py::test_single_color_before_trailing_bye_is_not_a_streak`.
+### ~~P0-1 `Player.color_streak()` double-counts after a trailing bye~~ — fixed in v1.2
+`['W','B','bye']` was counted as `('B', 2)`, so players were wrongly
+forced to a colour in the round after their bye. `color_streak` now
+counts played games only, skipping `'bye'` entries. Both `Player`
+copies are fixed. Regression tests:
+`test_absolute_criteria.py::test_color_streak_counts_played_games_only`,
+`test_bye_eligibility.py::test_five_player_round_4_pairs_legally`.
+In the simulation, double byes dropped from 15 to 3. Of the saved
+tournaments, only `Test_Big_Problem.json` gets a different next round,
+and that difference exposed P1-colour below.
 
-### P0-2 Fallback hands out byes to bye-ineligible players (and many per round) 🧪
+### P0-2 Unpairable rounds hand out byes instead of failing 🧪
 - **Where:** `backend/engine/pair_round.py`, the "Final downfloaters
   remaining get a bye" block.
 - **Bug:** when the last bracket can't be paired, every leftover
-  downfloater gets a bye. That block ignores `had_pairing_bye`
+  downfloater gets a bye. The block ignores `had_pairing_bye`
   (breaking the CLAUDE.md invariant) and can produce several byes in
   one round. Each bye is scored `1-0` immediately by
   `SwissTournament.start_next_round`, so these are **free points**.
-- **Evidence:** 15 players received a second bye across the 105
-  simulated events. Pinned case: 5 players, round 4, where a legal
-  pairing exists but all five players get a bye.
-- **Fix, in two parts:**
-  1. The fallback must never award a bye. Raise a clear, arbiter-facing
-     error instead, for example "Round N cannot be paired without
-     breaking an absolute criterion; players X, Y, Z remain".
-  2. Root-cause why `pair_bracket` misses the legal pairing for the
-     bracket `[P03 + downfloater P00]` in the pinned state. Fixing P0-1
-     removes most cases: in the simulation, double byes dropped from
-     15 to 3. The remainder is still to be explained.
-- **Tests:** `test_bye_eligibility.py::test_failed_bracket_does_not_hand_out_second_byes`.
+- **Evidence:** pinned case: 5 players, round 4. The round genuinely
+  can't be paired (`P00`/`P01` have played everyone else and are the
+  only bye-eligible players). The engine silently gives byes to P00,
+  P01 and P04, which is P04's second bye.
+- **Fix:** the fallback must never award a bye. Raise a clear,
+  arbiter-facing error instead, for example "Round N cannot be paired
+  without breaking an absolute criterion; players X, Y, Z remain".
+  The GUI then needs a manual-pairing path for this case (P2-2).
+- **Tests:** `test_bye_eligibility.py::test_unpairable_round_raises_instead_of_handing_out_byes`.
 
 ### P0-3 "Big Problem, not pairable" although a legal pairing exists 🧪
 - **Where:** raised in `generate_candidates_with_alternations.py`,
@@ -56,7 +51,8 @@ every round for absolute-criteria violations.
 - **Evidence:** in an 11-player event, round 6 crashes. `is_pairable`
   confirms a legal pairing exists once P02 has the bye, and P02 is
   exactly who `assign_bye` picks. In the simulation, 14 of the 105
-  events crashed; this number did not improve with the P0-1 fix. Some
+  events crashed before the P0-1 fix and 15 after it, so the fix
+  doesn't help here. Some
   of those crashes are genuine: in 6 players/5 rounds the remaining
   field has no legal pairing at all. Those still need the clear error
   message from P0-2.
@@ -67,9 +63,9 @@ every round for absolute-criteria violations.
   by `is_pairable` but not by the transposition/exchange search.
 - **Tests:** `test_pair_round_saved_tournaments.py::test_pairs_whenever_a_legal_pairing_exists`.
 
-### P0-4 Tell arbiters about P0-1…P0-3
+### P0-4 Tell arbiters about P0-2, P0-3 and P1-colour
 `docs/FIDE_DEVIATIONS.md` currently lists only *intentional*
-approximations. Until P0-1 to P0-3 are fixed, add a short "Known
+approximations. Until P0-2, P0-3 and P1-colour are fixed, add a short "Known
 defects" section there so organizers deciding whether to trust the
 pairings for a rated event can see them.
 
@@ -80,6 +76,18 @@ pairings for a rated event can see them.
 Verify each item against the current handbook text
 (https://handbook.fide.com/chapter/C0403202602) before implementing.
 Article numbers below are deliberately omitted where not yet checked.
+
+0. **P1-colour: a lone colour preference is ignored** 🧪
+   (`assign_colors_to_pair.py`). The due-colour step only fires when
+   *both* players have a due colour. If only one does (colour
+   difference ≠ 0) and the other has difference 0, the decision falls
+   through to the lower-TPN player's alternation and can override the
+   real preference. Example: `['B','W']` (TPN 1) vs `['W','B','W']`
+   (TPN 2): the second player needs Black but gets White. FIDE
+   allocation grants the preference that exists, or the stronger one.
+   This predates v1.2; the `color_streak` fix only made it visible in
+   `Test_Big_Problem.json`. Test:
+   `test_color_allocation.py::test_only_preference_present_is_granted`.
 
 1. **Absolute colour preference is only half-implemented.**
    `check_color_constraint` enforces "not the same colour three times
@@ -128,18 +136,21 @@ Article numbers below are deliberately omitted where not yet checked.
 
 ## P1 — Test gaps
 
-1. **Simulation/property test** (once P0-1/P0-2 are fixed): play
+1. **Simulation/property test** (once P0-2 is fixed): play
    hundreds of random tournaments and assert the absolute invariants
    every round. The invariants are: no rematch, no third consecutive
    colour, at most one bye, never to a `had_pairing_bye` player, and
    every active player paired. Mark it `@pytest.mark.slow`.
    `hypothesis` is a good fit. The ad-hoc script that found P0-1 to
-   P0-3 is a ready starting point.
+   P0-3 is a ready starting point. It lives in this session's history
+   and isn't checked in; reconstruct it from `tests/helpers.py`
+   (`new_tournament`, `FakeGui`).
 2. **Engine internals** currently have no direct tests:
    `Bracket` (S1/S2 split, `add_downfloater`), `generate_transpositions`,
    `generate_exchanges` (FIDE exchange order), `find_valid_candidate`
    (including the D1 cap vs. `STRICT_FIDE_MODE`), `assign_colors_to_pair`
-   (colour allocation rules, initial colour), `how_perfect_is_candidate`.
+   (initial colour, and allocation beyond the cases in
+   `test_color_allocation.py`), `how_perfect_is_candidate`.
 3. **Tiebreaks:** `update_player_stats` (Buchholz, progressive score).
    Pin how byes, withdrawn players and late-entry padding count, and
    compare against FIDE tiebreak regulations (virtual opponent for

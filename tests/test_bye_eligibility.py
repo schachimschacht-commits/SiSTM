@@ -80,11 +80,10 @@ def test_no_double_byes_over_a_full_odd_tournament() -> None:
 def _five_player_round_4() -> List[EnginePlayer]:
     """Real state from a simulated 5-player event, right before round 4.
 
-    assign_bye correctly picks P02, and the remaining four ARE legally
-    pairable (P00(W)-P03(B), P01(W)-P04(B)). But the bracket
-    [P03 + downfloater P00] finds no candidate, and pair_round's fallback
-    ("final downfloaters remaining get a bye") then hands byes to all
-    four, three of whom already had one.
+    assign_bye picks P02, and the remaining four are legally pairable
+    (P00(W)-P03(B), P01(W)-P04(B)). Before the v1.2 color_streak fix,
+    P03's ['W','B','bye'] was miscounted as two Blacks, the bracket found
+    no candidate, and pair_round's fallback gave byes to all four.
     """
     return [
         make_player("P00", rating=2000, score=2.5, tpn=1, opponents=["P01", "P02", "P04"], colors=["W", "B", "B"]),
@@ -95,15 +94,51 @@ def _five_player_round_4() -> List[EnginePlayer]:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug (NEXT_STEPS.md P0-1/P0-2): a missed legal pairing falls through "
-    "to pair_round's leftover-downfloater fallback, which gives byes to players "
-    "that already had one (and several byes in one round)."
-))
-def test_failed_bracket_does_not_hand_out_second_byes() -> None:
+def test_five_player_round_4_pairs_legally() -> None:
     players = _five_player_round_4()
     before = copy.deepcopy(players)
     pairings = pair_round(make_state(players, round_number=4))
+    assert_valid_round(before, pairings)
+
+
+def _unpairable_five_player_round_4() -> List[EnginePlayer]:
+    """Real state from a simulated 5-player event: round 4 cannot be paired.
+
+    P00 and P01 have both played P02, P03 and P04, and only P00/P01 are
+    still bye-eligible. Whichever gets the bye, the other has no legal
+    opponent left. The correct outcome is an error for the arbiter.
+    """
+    return [
+        make_player("P00", rating=2000, score=2.5, tpn=1, opponents=["P02", "P03", "P04"], colors=["W", "B", "W"]),
+        make_player("P01", rating=1963, score=1.5, tpn=2, opponents=["P02", "P03", "P04"], colors=["B", "W", "B"]),
+        make_player("P02", rating=1926, score=1.5, tpn=3, opponents=["P00", "P01", "bye"], colors=["B", "bye", "W"], had_pairing_bye=True),
+        make_player("P03", rating=1889, score=2.0, tpn=4, opponents=["P00", "P01", "bye"], colors=["W", "W", "bye"], had_pairing_bye=True),
+        make_player("P04", rating=1852, score=1.5, tpn=5, opponents=["P00", "P01", "bye"], colors=["bye", "B", "B"], had_pairing_bye=True),
+    ]
+
+
+def test_unpairable_fixture_really_has_no_legal_round() -> None:
+    from backend.engine.is_pairable import is_pairable
+    players = _unpairable_five_player_round_4()
+    for bye in players:
+        if bye.had_pairing_bye:
+            continue
+        assert not is_pairable([p for p in players if p is not bye])
+
+
+@pytest.mark.xfail(strict=True, reason=(
+    "Known bug (NEXT_STEPS.md P0-2): when a round cannot be paired, "
+    "pair_round's leftover-downfloater fallback gives byes (worth 1 point "
+    "each) to several players, including ones that already had a bye, "
+    "instead of raising an error."
+))
+def test_unpairable_round_raises_instead_of_handing_out_byes() -> None:
+    players = _unpairable_five_player_round_4()
+    before = copy.deepcopy(players)
+    try:
+        pairings = pair_round(make_state(players, round_number=4))
+    except Exception:
+        return  # refusing to pair is the correct outcome here
     assert_valid_round(before, pairings)
 
 

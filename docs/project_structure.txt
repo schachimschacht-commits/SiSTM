@@ -54,6 +54,7 @@ SiSTM_v1.1/
 │   ├── test_architecture.py
 │   ├── test_build_scoregroups.py
 │   ├── test_bye_eligibility.py
+│   ├── test_color_allocation.py
 │   ├── test_pair_round_saved_tournaments.py
 │   └── test_recalculate_and_persistence.py
 ├── tournaments
