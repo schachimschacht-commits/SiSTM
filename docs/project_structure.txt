@@ -1,0 +1,46 @@
+SiSTM_v1.1/
+├── docs
+│   └── project_structure.py
+├── tournaments
+│   ├── Chess Meets Wine_autosave.json
+│   ├── Chess Meets Wine_Base.json
+│   ├── Swiss Tournament_autosave.json
+│   ├── Test.json
+│   ├── Test_autosave.json
+│   ├── Test_Big_Problem.json
+│   ├── Test_critical.json
+│   ├── Test_error_raised.json
+│   └── Test_for_C4.json
+├── _example_pairing.py
+├── assign_bye.py
+├── assign_colors_to_candidate.py
+├── assign_colors_to_pair.py
+├── Bracket.py
+├── build_scoregroups.py
+├── can_assign_colors.py
+├── check_color_constraint.py
+├── check_no_rematch.py
+├── CLAUDE.md
+├── config.py
+├── FIDE_DEVIATIONS.md
+├── find_valid_candidate.py
+├── Game.py
+├── generate_candidates_with_alternations.py
+├── generate_exchanges.py
+├── generate_transpositions.py
+├── get_initial_color.py
+├── how_perfect_is_candidate.py
+├── integration_bridge.py
+├── is_pairable.py
+├── load_tournament_from_json.py
+├── main.py
+├── pair_bracket.py
+├── pair_round.py
+├── Pairing.py
+├── Player.py
+├── satisfies_absolute_criteria.py
+├── SwissTournament.py
+├── test.ipynb
+├── TournamentGUI.py
+├── TournamentState.py
+└── validate_candidate_with_colors.py

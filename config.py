@@ -1,0 +1,3 @@
+initial_color = None
+STRICT_FIDE_MODE = False
+MAX_CANDIDATES_AFTER_FIRST_VALID = 500

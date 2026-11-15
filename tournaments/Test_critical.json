@@ -1,0 +1,208 @@
+{
+  "name": "Test",
+  "total_rounds": 7,
+  "current_round": 2,
+  "created_date": "2026-01-07T20:49:32.238504",
+  "tournament_started": true,
+  "withdrawn_players": [],
+  "players": {
+    "1": {
+      "name": "1",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.0,
+      "buchholz": 2.0,
+      "sum_points": 1.5,
+      "opponents": [
+        "5",
+        "6"
+      ],
+      "colors": [
+        "B",
+        "W"
+      ],
+      "tpn": 1,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "2": {
+      "name": "2",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.0,
+      "buchholz": 2.0,
+      "sum_points": 1.5,
+      "opponents": [
+        "6",
+        "5"
+      ],
+      "colors": [
+        "W",
+        "B"
+      ],
+      "tpn": 2,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "3": {
+      "name": "3",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.5,
+      "buchholz": 2.0,
+      "sum_points": 2.5,
+      "opponents": [
+        "7",
+        "4"
+      ],
+      "colors": [
+        "B",
+        "W"
+      ],
+      "tpn": 3,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "4": {
+      "name": "4",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.5,
+      "buchholz": 2.0,
+      "sum_points": 2.5,
+      "opponents": [
+        "8",
+        "3"
+      ],
+      "colors": [
+        "W",
+        "B"
+      ],
+      "tpn": 4,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "5": {
+      "name": "5",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.0,
+      "buchholz": 2.0,
+      "sum_points": 1.5,
+      "opponents": [
+        "1",
+        "2"
+      ],
+      "colors": [
+        "W",
+        "W"
+      ],
+      "tpn": 5,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "6": {
+      "name": "6",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.0,
+      "buchholz": 2.0,
+      "sum_points": 1.5,
+      "opponents": [
+        "2",
+        "1"
+      ],
+      "colors": [
+        "B",
+        "B"
+      ],
+      "tpn": 6,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "7": {
+      "name": "7",
+      "sex": "M",
+      "rating": 1200,
+      "score": 0.5,
+      "buchholz": 2.0,
+      "sum_points": 0.5,
+      "opponents": [
+        "3",
+        "8"
+      ],
+      "colors": [
+        "W",
+        "B"
+      ],
+      "tpn": 7,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    },
+    "8": {
+      "name": "8",
+      "sex": "M",
+      "rating": 1200,
+      "score": 0.5,
+      "buchholz": 2.0,
+      "sum_points": 0.5,
+      "opponents": [
+        "4",
+        "7"
+      ],
+      "colors": [
+        "B",
+        "W"
+      ],
+      "tpn": 8,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false
+    }
+  },
+  "rounds": [
+    [
+      {
+        "white": "5",
+        "black": "1",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "2",
+        "black": "6",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "7",
+        "black": "3",
+        "result": "0-1"
+      },
+      {
+        "white": "4",
+        "black": "8",
+        "result": "1-0"
+      }
+    ],
+    [
+      {
+        "white": "3",
+        "black": "4",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "1",
+        "black": "6",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "5",
+        "black": "2",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "8",
+        "black": "7",
+        "result": "1/2-1/2"
+      }
+    ]
+  ]
+}
