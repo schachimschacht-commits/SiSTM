@@ -192,7 +192,8 @@ for every C4 combination) and the D1 cap of 500 scored candidates.
    edits through a `SwissTournament.update_player(name, rating, sex)`
    method. Then `SwissTournament` no longer needs a `gui` reference,
    and tests no longer need `FakeGui`.
-2. **Manual pairing for unpairable rounds:** since v1.2 the GUI shows
+2. **Manual pairing for unpairable rounds** (most important GUI gap):
+   since v1.2 the GUI shows
    the `UnpairableRoundError` message (Art. 1.9.3). The arbiter still
    has no way to act on it in the app: add a manual-pairing /
    override dialog.
@@ -203,11 +204,17 @@ for every C4 combination) and the D1 cap of 500 scored candidates.
    view, standings, results dialog, PDF export).
 5. **Assets:** the window icon is looked up at `../../figures/` relative
    to `frontend/`, outside the repo, and doesn't exist there now. Move
-   the logo into `frontend/assets/` and load it relative to the
-   package.
-6. **Autosave location** is `./tournaments/` relative to the current
-   working directory. Use a stable location instead: next to the
-   opened file, or the user's documents/app-data folder.
+   the logo into `frontend/assets/`, load it relative to the package,
+   and include it as package data in `pyproject.toml`.
+6. ~~**Autosave location**~~: done in v1.3 (`./tournaments` if present,
+   else `~/Documents/SiSTM`; failures shown in the status bar).
+   ~~Pairing list PDF, fuller standings, rating validation, About~~:
+   done in v1.3.
+6b. **Crosstable** view/PDF (players × rounds with opponent, colour and
+   result), the usual final document for club events.
+6c. **Round tab scores** show the live score, which already includes a
+   bye point awarded at pairing time. Show pre-round scores as the
+   pairing list PDF does (`_scores_before_last_round`).
 7. **German UI / i18n** for club use (Qt `tr()` + `.ts` files).
 8. **Undo** for result entry and round deletion. The
    `_recalculate_all_stats` replay design makes this cheap: snapshot
@@ -217,21 +224,25 @@ for every C4 combination) and the D1 cap of 500 scored candidates.
 
 ## P2 — Packaging & tooling
 
-1. **`pyproject.toml`** with an entry point
-   (`sistm = "frontend.main:main"`), version metadata, and pinned
-   minimum versions. Keep `requirements.txt` for simple installs or
-   generate it.
+0. **Decide a license** before publishing (e.g. GPL-3.0 or MIT). The
+   README currently says "all rights reserved" until one is added. This
+   is the maintainers' decision.
+1. ~~**`pyproject.toml`**~~: done in v1.3 (`sistm` GUI launcher,
+   version from `backend.__version__`; wheel build and install
+   verified). **Before uploading to PyPI**, move the packages under a
+   `sistm` namespace (`sistm.backend`, `sistm.frontend`): the top-level
+   names `backend`/`frontend` would collide with other packages.
+   It's a mechanical import rewrite, the same as the v1.2 move.
 2. **Windows executable** via PyInstaller (one-folder build including
    assets) so organizers don't need Python.
-3. **CI** (GitHub Actions, `windows-latest` + `ubuntu-latest`):
-   `pip install -r requirements.txt && python -m pytest`, with
-   `QT_QPA_PLATFORM=offscreen` for future GUI tests.
+3. ~~**CI**~~: `.github/workflows/tests.yml` added in v1.3. It hasn't
+   run yet, because the repo has no remote; check the first run,
+   especially the Linux Qt libraries step.
 4. **Lint/format:** add `ruff` with a config that matches the existing
    style. Format in one dedicated commit, never mixed into feature
    changes.
-5. **Versioning:** a single `__version__` (for example in
-   `backend/__init__.py`) shown in the GUI's About dialog and written
-   into saved JSON, plus a `CHANGELOG.md`. Saved files already have
+5. **Versioning:** `backend.__version__` + `CHANGELOG.md` done in
+   v1.3. Still open: write the version into saved JSON. Saved files already have
    implicit schema versions (`late_entry_missed_rounds` etc. default
    when missing); make that explicit with a `schema_version` key.
 6. **Logging:** the engine narrates with `print()`. If replaced, do it

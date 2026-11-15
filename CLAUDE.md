@@ -20,9 +20,14 @@ backend/engine/         FIDE Dutch pairing engine (pure; one function per file)
 tests/                  pytest suite for the backend (see "Testing")
 scripts/                dev scratch: _example_pairing.py, test.ipynb
 docs/                   FIDE_DEVIATIONS.md, project_structure.{py,txt}
-tournaments/            saved tournaments (also used as test fixtures)
+tournaments/            saved tournaments (also used as test fixtures; read-only for tests)
 NEXT_STEPS.md           prioritized roadmap and known bugs
+README.md, CHANGELOG.md user-facing docs; pyproject.toml packaging (`sistm` launcher)
 ```
+
+Version: `backend.__version__` is the single source (read by
+`pyproject.toml`, shown in the window title and About dialog). Bump it
+and add a CHANGELOG entry for each release.
 
 Layers and the only allowed import directions:
 
@@ -31,8 +36,11 @@ frontend  ->  backend.state  ->  backend.bridge  ->  backend.engine
 ```
 
 - **GUI** (`frontend/`) — widgets, dialogs, PDF export. Imports only
-  from `backend.state`. All mutation goes through `SwissTournament`
-  methods.
+  from `backend.state` (and `backend.__version__`). All mutation goes
+  through `SwissTournament` methods. `TournamentGUI.py` is already large:
+  put new self-contained GUI helpers in their own module, one function
+  per file like the engine (`create_pairings_pdf.py`,
+  `autosave_directory.py`), so they're testable without Qt.
 - **State** (`backend/state/`) — owns the tournament as the organizer
   edits it: players, rounds, results, standings, save/load, late
   entries, withdrawals. Reaches the engine only via
@@ -64,10 +72,12 @@ engine calls them today.
 ## Commands
 
 - Install: `pip install -r requirements.txt` (PySide6, reportlab,
-  networkx, pytest).
+  networkx, pytest), or `pip install .` for the `sistm` launcher
+  (`pip install .[dev]` adds pytest).
 - Run the app: `python main.py` from the repo root (or
-  `python -m frontend.main`). Autosaves go to `./tournaments/`
-  relative to the working directory, so run from the repo root.
+  `python -m frontend.main`, or `sistm` once installed). Autosaves go to
+  `./tournaments/` if it exists in the working directory, otherwise
+  `~/Documents/SiSTM` (`frontend/autosave_directory.py`).
 - Run tests: `python -m pytest` (config in `pytest.ini`; puts the repo
   root on `sys.path`; ~2 s). Single file: `python -m pytest tests/test_bye_eligibility.py`.
 - Exercise the engine standalone: `python -m scripts._example_pairing`
@@ -75,8 +85,9 @@ engine calls them today.
   `load_tournament_from_json` bug, see NEXT_STEPS.md).
 - Regenerate the tree in `docs/project_structure.txt`:
   `python docs/project_structure.py`.
-- No CI, formatter or linter config yet. If you add tooling or
-  dependencies, update `requirements.txt` and this file.
+- CI: `.github/workflows/tests.yml` (Windows + Ubuntu, Python 3.11/3.13,
+  Qt offscreen). No formatter or linter config yet. If you add
+  dependencies, update `requirements.txt`, `pyproject.toml` and this file.
 
 ## Testing
 
@@ -92,6 +103,15 @@ engine calls them today.
 - Every `tournaments/*.json` is automatically a fixture for pairing,
   replay and save/load tests. A new saved tournament is a new
   regression case. Don't add files that are expected to fail there.
+- **Tests must never write to `tournaments/`.** These are real event
+  files. A session fixture in `conftest.py` fingerprints the folder and
+  fails the run if anything changed. Write to `tmp_path`. GUI tests use
+  the `window` fixture in `tests/test_gui_smoke.py`, which stubs
+  autosave (`closeEvent` autosaves) and records message boxes instead
+  of blocking.
+- GUI smoke tests run headless with `QT_QPA_PLATFORM=offscreen`. For
+  screenshots with readable text, also set
+  `QT_QPA_FONTDIR=C:/Windows/Fonts`.
 - Known bugs are pinned as `@pytest.mark.xfail(strict=True)` tests
   with reasons pointing to NEXT_STEPS.md. When you fix one, the test
   XPASSes, which strict mode reports as a failure. Remove the marker

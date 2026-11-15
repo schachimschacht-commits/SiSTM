@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sistm"
+dynamic = ["version"]
+description = "Swiss chess tournament manager with a FIDE Dutch System (C.04.3) pairing engine and a PySide6 GUI"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.5",
+    "reportlab>=4.0",
+    "networkx>=3.0",
+]
+keywords = ["chess", "swiss system", "pairing", "FIDE", "tournament"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Games/Entertainment :: Board Games",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.gui-scripts]
+sistm = "frontend.main:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "backend.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["backend*", "frontend*"]

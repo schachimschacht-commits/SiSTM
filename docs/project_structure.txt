@@ -1,4 +1,7 @@
 SiSTM_v1.1/
+├── .github
+│   └── workflows
+│       └── tests.yml
 ├── backend
 │   ├── bridge
 │   │   ├── __init__.py
@@ -18,6 +21,7 @@ SiSTM_v1.1/
 │   │   ├── find_valid_candidate.py
 │   │   ├── generate_candidates_with_alternations.py
 │   │   ├── generate_exchanges.py
+│   │   ├── generate_legal_transpositions.py
 │   │   ├── generate_transpositions.py
 │   │   ├── get_initial_color.py
 │   │   ├── how_perfect_is_candidate.py
@@ -43,6 +47,8 @@ SiSTM_v1.1/
 │   └── project_structure.txt
 ├── frontend
 │   ├── __init__.py
+│   ├── autosave_directory.py
+│   ├── create_pairings_pdf.py
 │   ├── main.py
 │   └── TournamentGUI.py
 ├── scripts
@@ -57,8 +63,12 @@ SiSTM_v1.1/
 │   ├── test_build_scoregroups.py
 │   ├── test_bye_eligibility.py
 │   ├── test_color_allocation.py
+│   ├── test_generate_legal_transpositions.py
+│   ├── test_gui_smoke.py
+│   ├── test_pair_bracket_limbo.py
 │   ├── test_pair_round_saved_tournaments.py
 │   ├── test_recalculate_and_persistence.py
+│   ├── test_tpn_and_initial_colour.py
 │   └── test_unpairable_round.py
 ├── tournaments
 │   ├── Chess Meets Wine_autosave.json
@@ -74,8 +84,11 @@ SiSTM_v1.1/
 │   └── Test_for_C4.json
 ├── .gitattributes
 ├── .gitignore
+├── CHANGELOG.md
 ├── CLAUDE.md
 ├── main.py
 ├── NEXT_STEPS.md
+├── pyproject.toml
 ├── pytest.ini
+├── README.md
 └── requirements.txt
