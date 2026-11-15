@@ -51,6 +51,25 @@ def pair_bracket(bracket):
                 bracket.downfloaters.remove(floater)
             pending_downfloaters.append(floater)
     
+    # Limbo (FIDE C.04.3 Art. 3.1.3, 3.2.2, 3.2.4, 3.3.4): each MDP paired
+    # in this bracket needs a resident partner, so at most as many MDPs as
+    # there are residents can go to S1 ("the first set of M1 pairable
+    # MDPs"). The excluded, lowest-ranked MDPs are in the Limbo and are
+    # bound to double-float. Without this, candidate generation gave up
+    # with "Big Problem, not pairable" (NEXT_STEPS.md P0-3).
+    residents = bracket.get_available_for_float()
+    excess = len(bracket.downfloaters) - len(residents)
+    if excess > 0:
+        # Ranking per Art. 1.2: higher score first, then lower TPN.
+        ranked_mdps = sorted(bracket.downfloaters, key=lambda p: (-p.score, p.tpn))
+        limbo = ranked_mdps[len(ranked_mdps) - excess:]
+        for floater in limbo:
+            print(f"Limbo, floating down again: {floater.name} (TPN {floater.tpn})")
+            bracket.downfloaters.remove(floater)
+            if floater in bracket.players:
+                bracket.players.remove(floater)
+            pending_downfloaters.append(floater)
+
     # Find valid pairing candidate
     print(f"\nSearching for valid pairing...")
     result = find_valid_candidate(bracket)

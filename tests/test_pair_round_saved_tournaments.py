@@ -132,8 +132,9 @@ def _eleven_player_round_6() -> List:
 
     assign_bye picks P02 (lowest score, eligible). Removing P02 leaves a
     field that is_pairable() confirms has a legal pairing under the
-    absolute criteria, yet bracket pairing gives up ("Big Problem, not
-    pairable") and pair_round refuses the round.
+    absolute criteria. P02 is the only resident of the lowest scoregroup,
+    so after the pre-assigned bye the moved-down players have nobody to be
+    paired with (no bracket per Art. 1.3.2) and pair_round refuses the round.
     """
     from tests.helpers import make_player
     return [
@@ -158,8 +159,9 @@ def test_eleven_player_fixture_really_has_a_legal_pairing() -> None:
 
 
 @pytest.mark.xfail(strict=True, raises=UnpairableRoundError, reason=(
-    "Known bug (NEXT_STEPS.md P0-3): bracket candidate generation gives up "
-    "('Big Problem, not pairable'), so pair_round refuses the round with "
+    "Known bug (NEXT_STEPS.md P0-3, FIDE_DEVIATIONS N6): the pre-assigned bye "
+    "empties the lowest scoregroup, MDPs end up with no residents to pair "
+    "with, and pair_round refuses the round with "
     "UnpairableRoundError(legal_pairing_exists=True) although a legal "
     "pairing exists."
 ))
@@ -188,5 +190,5 @@ def test_engine_defect_reaches_the_arbiter_as_a_clear_error() -> None:
     with pytest.raises(UnpairableRoundError) as excinfo:
         pair_round(TournamentState(name="sim", round_number=6, players=players))
     assert excinfo.value.legal_pairing_exists is True
-    assert "Big Problem" in str(excinfo.value.__cause__)
+    assert excinfo.value.unpaired                 # names the players to pair by hand
     assert "manually" in str(excinfo.value)
