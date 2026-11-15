@@ -70,7 +70,8 @@ def test_no_flat_imports_left() -> None:
 
 
 # Model classes are the documented exception; config holds constants.
-NON_FUNCTION_MODULES = {"__init__", "config", "Bracket", "Pairing", "Player", "TournamentState"}
+NON_FUNCTION_MODULES = {"__init__", "config", "Bracket", "Pairing", "Player", "TournamentState",
+                        "UnpairableRoundError"}
 
 
 @pytest.mark.parametrize("path", [p for p in _python_files("backend/engine")
@@ -83,7 +84,7 @@ def test_engine_one_function_per_file(path: Path) -> None:
     assert public_functions == [path.stem]
 
 
-@pytest.mark.parametrize("name", ["Bracket", "Pairing", "Player", "TournamentState"])
+@pytest.mark.parametrize("name", ["Bracket", "Pairing", "Player", "TournamentState", "UnpairableRoundError"])
 def test_engine_model_files_define_their_class(name: str) -> None:
     tree = ast.parse((ROOT / "backend/engine" / f"{name}.py").read_text(encoding="utf-8"))
     assert name in [n.name for n in tree.body if isinstance(n, ast.ClassDef)]

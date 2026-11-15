@@ -631,7 +631,16 @@ class TournamentGUI(QMainWindow):
             QMessageBox.critical(self, "Error", "Need at least 2 active players to start a round")
             return
         
-        if self.tournament.start_next_round():
+        try:
+            started = self.tournament.start_next_round()
+        except ValueError as e:
+            # Includes UnpairableRoundError: per FIDE C.04.3 Art. 1.9.3 an
+            # unpairable round is the Chief Arbiter's decision. The round
+            # was rolled back by start_next_round, so nothing changed.
+            QMessageBox.critical(self, "Round cannot be paired", str(e))
+            return
+
+        if started:
             self.current_results.clear()
             self.update_round_info()
             self.update_results_table()

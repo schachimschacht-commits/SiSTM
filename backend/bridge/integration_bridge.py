@@ -9,6 +9,7 @@ from backend.engine.Player import Player as PairingPlayer
 from backend.engine.TournamentState import TournamentState
 from backend.engine.pair_round import pair_round
 from backend.engine.Pairing import Pairing as PairingEngineResult
+from backend.engine.UnpairableRoundError import UnpairableRoundError
 
 
 def convert_to_pairing_format(tournament) -> TournamentState:
@@ -97,6 +98,8 @@ def generate_pairings_for_gui(tournament) -> List[Dict]:
         List of game dictionaries ready for GUI
         
     Raises:
+        UnpairableRoundError: If the round cannot be completed (a ValueError
+            subclass, passed through unchanged; FIDE C.04.3 Art. 1.9.3)
         ValueError: If pairing fails or tournament state is invalid
     """
     # Validate tournament state
@@ -115,6 +118,9 @@ def generate_pairings_for_gui(tournament) -> List[Dict]:
     # Generate pairings
     try:
         pairings = pair_round(pairing_state)
+    except UnpairableRoundError:
+        # Already arbiter-facing (FIDE Art. 1.9.3); keep type and message.
+        raise
     except Exception as e:
         raise ValueError(f"Pairing engine failed: {e}")
     

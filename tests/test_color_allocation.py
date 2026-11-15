@@ -37,7 +37,7 @@ def test_player_coming_off_a_bye_keeps_full_colour_choice() -> None:
 
 
 @pytest.mark.xfail(strict=True, reason=(
-    "Known bug (NEXT_STEPS.md P1-colour): when only one player has a due "
+    "Known bug (NEXT_STEPS.md P1-1, FIDE_DEVIATIONS N5): when only one player has a due "
     "colour (colour difference != 0) and the other has none, neither due-colour "
     "branch matches and the decision falls through to the lower-TPN player's "
     "alternation, overriding the other player's preference."

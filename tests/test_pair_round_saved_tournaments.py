@@ -12,6 +12,7 @@ import pytest
 from backend.bridge.integration_bridge import (convert_to_pairing_format,
                                                generate_pairings_for_gui)
 from backend.engine.Pairing import Pairing
+from backend.engine.UnpairableRoundError import UnpairableRoundError
 from backend.engine.load_tournament_from_json import load_tournament_from_json
 from backend.engine.pair_round import pair_round
 from backend.state.SwissTournament import SwissTournament
@@ -131,7 +132,8 @@ def _eleven_player_round_6() -> List:
 
     assign_bye picks P02 (lowest score, eligible). Removing P02 leaves a
     field that is_pairable() confirms has a legal pairing under the
-    absolute criteria, yet pair_round raises "Big Problem, not pairable".
+    absolute criteria, yet bracket pairing gives up ("Big Problem, not
+    pairable") and pair_round refuses the round.
     """
     from tests.helpers import make_player
     return [
@@ -155,9 +157,11 @@ def test_eleven_player_fixture_really_has_a_legal_pairing() -> None:
     assert is_pairable([p for p in players if p.name != "P02"])
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-    "Known bug (NEXT_STEPS.md P0-3): pair_round raises 'Big Problem, not "
-    "pairable' although a legal pairing exists."
+@pytest.mark.xfail(strict=True, raises=UnpairableRoundError, reason=(
+    "Known bug (NEXT_STEPS.md P0-3): bracket candidate generation gives up "
+    "('Big Problem, not pairable'), so pair_round refuses the round with "
+    "UnpairableRoundError(legal_pairing_exists=True) although a legal "
+    "pairing exists."
 ))
 def test_pairs_whenever_a_legal_pairing_exists() -> None:
     from backend.engine.TournamentState import TournamentState
@@ -168,10 +172,21 @@ def test_pairs_whenever_a_legal_pairing_exists() -> None:
 
 
 @pytest.mark.xfail(strict=True, raises=TypeError, reason=(
-    "Known bug (NEXT_STEPS.md P1): load_tournament_from_json passes "
+    "Known bug (NEXT_STEPS.md test gaps #5): load_tournament_from_json passes "
     "`color_history=` but engine Player's field is `colors`. Only used by "
     "scripts/_example_pairing.py and scripts/test.ipynb."
 ))
 def test_load_tournament_from_json_builds_engine_state() -> None:
     state = load_tournament_from_json(str(SAVED[0]))
     assert state.players
+
+
+def test_engine_defect_reaches_the_arbiter_as_a_clear_error() -> None:
+    # Until P0-3 is fixed, the failure must at least be arbiter-facing.
+    from backend.engine.TournamentState import TournamentState
+    players = _eleven_player_round_6()
+    with pytest.raises(UnpairableRoundError) as excinfo:
+        pair_round(TournamentState(name="sim", round_number=6, players=players))
+    assert excinfo.value.legal_pairing_exists is True
+    assert "Big Problem" in str(excinfo.value.__cause__)
+    assert "manually" in str(excinfo.value)

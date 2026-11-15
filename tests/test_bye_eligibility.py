@@ -11,6 +11,7 @@ import pytest
 
 from backend.bridge.integration_bridge import convert_to_pairing_format
 from backend.engine.Player import Player as EnginePlayer
+from backend.engine.UnpairableRoundError import UnpairableRoundError
 from backend.engine.assign_bye import assign_bye
 from backend.engine.pair_round import pair_round
 from backend.state.SwissTournament import SwissTournament
@@ -126,20 +127,18 @@ def test_unpairable_fixture_really_has_no_legal_round() -> None:
         assert not is_pairable([p for p in players if p is not bye])
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known bug (NEXT_STEPS.md P0-2): when a round cannot be paired, "
-    "pair_round's leftover-downfloater fallback gives byes (worth 1 point "
-    "each) to several players, including ones that already had a bye, "
-    "instead of raising an error."
-))
 def test_unpairable_round_raises_instead_of_handing_out_byes() -> None:
+    # Regression for P0-2: this used to return byes for P00, P01 and P04
+    # (P04's second). FIDE Art. 1.9.3 leaves an unpairable round to the
+    # Chief Arbiter, so the engine must stop and say so.
     players = _unpairable_five_player_round_4()
-    before = copy.deepcopy(players)
-    try:
-        pairings = pair_round(make_state(players, round_number=4))
-    except Exception:
-        return  # refusing to pair is the correct outcome here
-    assert_valid_round(before, pairings)
+    with pytest.raises(UnpairableRoundError) as excinfo:
+        pair_round(make_state(players, round_number=4))
+    assert excinfo.value.legal_pairing_exists is False
+    assert excinfo.value.round_number == 4
+    assert sorted(excinfo.value.unpaired) == ["P00", "P01", "P02", "P03", "P04"]
+    assert "1.9.3" in str(excinfo.value)
+    assert not any(p.had_pairing_bye for p in players if p.name in ("P00", "P01"))
 
 
 # --- late entries -------------------------------------------------------------

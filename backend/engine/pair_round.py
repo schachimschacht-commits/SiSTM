@@ -21,9 +21,23 @@ from backend.engine.get_initial_color import get_initial_color
 from backend.engine import config
 import random
 from backend.engine.is_pairable import is_pairable
+from backend.engine.can_complete_round import can_complete_round
+from backend.engine.UnpairableRoundError import UnpairableRoundError
 from itertools import combinations
 
 def pair_round(state: TournamentState) -> List[Pairing]:
+    """
+    Pair one round.
+
+    Returns:
+        All pairings for the round; a bye is a Pairing with black=None.
+
+    Raises:
+        UnpairableRoundError: if the round-pairing cannot be completed.
+            FIDE C.04.3 Art. 1.9.3 leaves that case to the Chief Arbiter,
+            so the engine never hands out extra or repeated byes instead
+            (C2 / Art. 2.1.2, Art. 1.9.1).
+    """
     if state.round_number == 1:
         config.initial_color = random.choice(['W', 'B'])
         print(f"Initial color is {config.initial_color}")
@@ -32,10 +46,21 @@ def pair_round(state: TournamentState) -> List[Pairing]:
     print(f"PAIRING ROUND {state.round_number}")
     print(f"{'='*60}")
 
+    # Art. 1.9.3 / C4 (Art. 2.2.1): stop early if no complete legal
+    # round-pairing exists at all, instead of failing somewhere inside.
+    players_to_pair = state.get_unpaired_players()
+    if not can_complete_round(players_to_pair):
+        print("No complete round-pairing satisfies the absolute criteria (Art. 1.9.3)")
+        raise UnpairableRoundError(
+            round_number=state.round_number,
+            unpaired=[p.name for p in players_to_pair],
+            legal_pairing_exists=False,
+        )
+
     scoregroups = build_scoregroups(state.players)
     scores = sorted(scoregroups.keys(), reverse=True)
-    
-    unpaired: Set[Player] = set(state.get_unpaired_players())
+
+    unpaired: Set[Player] = set(players_to_pair)
     all_pairings: List[Pairing] = []
     pending_downfloaters: List[Player] = []
 
@@ -119,7 +144,18 @@ def pair_round(state: TournamentState) -> List[Pairing]:
 
         # Pair the bracket
         # Sort bracket like this: bracket.sort_players()
-        pairings, new_downfloaters, _ = pair_bracket(bracket)
+        try:
+            pairings, new_downfloaters, _ = pair_bracket(bracket)
+        except ValueError as e:
+            # Candidate generation gave up ("Big Problem, not pairable",
+            # NEXT_STEPS.md P0-3) although the up-front check proved a legal
+            # round-pairing exists. Report it to the arbiter (Art. 1.9.3).
+            print(f"Bracket pairing failed: {e}")
+            raise UnpairableRoundError(
+                round_number=state.round_number,
+                unpaired=sorted(p.name for p in unpaired),
+                legal_pairing_exists=True,
+            ) from e
         new_downfloaters = new_downfloaters + c4floater
 
         # Add pairings to results
@@ -135,18 +171,21 @@ def pair_round(state: TournamentState) -> List[Pairing]:
         # Carry downfloaters to next scoregroup
         pending_downfloaters = new_downfloaters
 
-        if score == scores[-1] and pending_downfloaters:
-            print(f"\n--- Final downfloaters remaining get a bye ---")
-            for p in pending_downfloaters:
-                print(f"Assigning bye to downfloater: {p.name} (TPN {p.tpn})")
-                p.had_pairing_bye = True
-                unpaired.remove(p)
-                all_pairings.append(Pairing(white=p, black=None))
-        
-            if unpaired:
-                print('Warning: Unpaired players remain after processing scoregroups:')
-                print(', '.join([p.name for p in unpaired]))
-    
+    # Art. 1.9.1: everyone except the single bye assignee (already handled
+    # above) must be paired. Leftover players used to receive extra byes
+    # here, which broke C2 (Art. 2.1.2) and handed out free points. The
+    # up-front check proved a legal pairing exists, so a leftover means the
+    # engine failed to find it: report it to the arbiter (Art. 1.9.3).
+    if unpaired:
+        leftover_names = sorted(p.name for p in unpaired)
+        print('Unpaired players remain after processing scoregroups:')
+        print(', '.join(leftover_names))
+        raise UnpairableRoundError(
+            round_number=state.round_number,
+            unpaired=leftover_names,
+            legal_pairing_exists=True,
+        )
+
 
     #sorting pairings
     pairings_with_players = [p for p in all_pairings if p.white and p.black]

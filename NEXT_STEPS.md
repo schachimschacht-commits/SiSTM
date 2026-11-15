@@ -25,122 +25,113 @@ copies are fixed. Regression tests:
 `test_bye_eligibility.py::test_five_player_round_4_pairs_legally`.
 In the simulation, double byes dropped from 15 to 3. Of the saved
 tournaments, only `Test_Big_Problem.json` gets a different next round,
-and that difference exposed P1-colour below.
+and that difference exposed the colour allocation bug (P1-1, FIDE_DEVIATIONS N5).
 
-### P0-2 Unpairable rounds hand out byes instead of failing 🧪
-- **Where:** `backend/engine/pair_round.py`, the "Final downfloaters
-  remaining get a bye" block.
-- **Bug:** when the last bracket can't be paired, every leftover
-  downfloater gets a bye. The block ignores `had_pairing_bye`
-  (breaking the CLAUDE.md invariant) and can produce several byes in
-  one round. Each bye is scored `1-0` immediately by
-  `SwissTournament.start_next_round`, so these are **free points**.
-- **Evidence:** pinned case: 5 players, round 4. The round genuinely
-  can't be paired (`P00`/`P01` have played everyone else and are the
-  only bye-eligible players). The engine silently gives byes to P00,
-  P01 and P04, which is P04's second bye.
-- **Fix:** the fallback must never award a bye. Raise a clear,
-  arbiter-facing error instead, for example "Round N cannot be paired
-  without breaking an absolute criterion; players X, Y, Z remain".
-  The GUI then needs a manual-pairing path for this case (P2-2).
-- **Tests:** `test_bye_eligibility.py::test_unpairable_round_raises_instead_of_handing_out_byes`.
+### ~~P0-2 Unpairable rounds handed out byes instead of failing~~ — fixed in v1.2
+When the last bracket couldn't be paired, `pair_round` gave a
+pairing-allocated bye (worth a win) to every leftover player. That
+included players who already had one, breaking C2 (Art. 2.1.2) and
+Art. 1.9.1. It also silently returned incomplete rounds. Now:
+- `can_complete_round` checks up front that a complete round-pairing
+  exists (C1–C3, with a C2-eligible bye recipient).
+- `pair_round` never assigns extra byes. Any failure raises
+  `UnpairableRoundError` (a `ValueError`), with `legal_pairing_exists`
+  telling a genuine Art. 1.9.3 case ("the Chief Arbiter shall decide")
+  apart from an engine defect.
+- The bridge passes the error through unchanged, `SwissTournament`
+  rolls the round back, and the GUI shows the message in a dialog.
 
-### P0-3 "Big Problem, not pairable" although a legal pairing exists 🧪
-- **Where:** raised in `generate_candidates_with_alternations.py`,
-  reached via `pair_bracket` → `find_valid_candidate`.
-- **Evidence:** in an 11-player event, round 6 crashes. `is_pairable`
-  confirms a legal pairing exists once P02 has the bye, and P02 is
-  exactly who `assign_bye` picks. In the simulation, 14 of the 105
-  events crashed before the P0-1 fix and 15 after it, so the fix
-  doesn't help here. Some
-  of those crashes are genuine: in 6 players/5 rounds the remaining
-  field has no legal pairing at all. Those still need the clear error
-  message from P0-2.
-- **Likely area:** the interaction of the C4 downfloat choice in
-  `pair_round` (picks floaters by a heuristic sort, not by FIDE
-  order) with bracket-level candidate generation. Start by checking
-  whether the C4 floater selection leaves a bracket that is pairable
-  by `is_pairable` but not by the transposition/exchange search.
-- **Tests:** `test_pair_round_saved_tournaments.py::test_pairs_whenever_a_legal_pairing_exists`.
+Simulation (105 events): second byes went from 3 to 0, and rounds with
+more than one bye to 0. 14 events hit a genuinely unpairable round and
+now get the clear message. Tests: `tests/test_unpairable_round.py`,
+`test_bye_eligibility.py::test_unpairable_round_raises_instead_of_handing_out_byes`.
 
-### P0-4 Tell arbiters about P0-2, P0-3 and P1-colour
-`docs/FIDE_DEVIATIONS.md` currently lists only *intentional*
-approximations. Until P0-2, P0-3 and P1-colour are fixed, add a short "Known
-defects" section there so organizers deciding whether to trust the
-pairings for a rated event can see them.
+### P0-3 Bracket search misses a legal pairing (FIDE_DEVIATIONS N6) 🧪
+- **Where:** `generate_candidates_with_alternations.py` gives up with
+  "Big Problem, not pairable", reached via `pair_bracket` →
+  `find_valid_candidate`.
+- **Status:** no longer a crash. `pair_round` turns it into
+  `UnpairableRoundError(legal_pairing_exists=True)`, and the arbiter is
+  asked to pair the round by hand. It still happens in 5 of the 105
+  simulated events. Pinned case: 11 players, round 6. `assign_bye`
+  picks P02, and `is_pairable` confirms the rest can be paired.
+- **Likely area:** the C4 downfloat choice in `pair_round` picks
+  floaters by a heuristic sort, not by FIDE order. Check whether it
+  leaves a bracket that `is_pairable` can pair but the
+  transposition/exchange search cannot. N2 (choosing the bye before
+  pairing) can produce the same symptom.
+- **When fixed:** remove the xfail on
+  `test_pairs_whenever_a_legal_pairing_exists`. Delete or adapt
+  `test_engine_defect_reaches_the_arbiter_as_a_clear_error`, which
+  pins today's fallback.
+
+### P0-4 Decide the late-entry bye policy (FIDE_DEVIATIONS N3)
+The project rule "late entrants never get the bye" is stricter than C2
+(Art. 2.1.2). FIDE only excludes players who already had the bye or
+already scored a win without playing; late entrants with 0 points for
+missed rounds stay eligible, at lower priority (C9, Art. 2.4.4).
+This is an organizer decision, not a code bug. Either keep the rule
+and leave N3 documented, or switch to FIDE: drop the
+`had_pairing_bye = True` from `_apply_late_entry_padding` and implement
+C9. Then update CLAUDE.md "Late entries" and the late-entry tests.
 
 ---
 
 ## P1 — FIDE conformance gaps
 
-Verify each item against the current handbook text
-(https://handbook.fide.com/chapter/C0403202602) before implementing.
-Article numbers below are deliberately omitted where not yet checked.
+Each item corresponds to an entry in `docs/FIDE_DEVIATIONS.md`, which
+quotes the rule and its article (C.04.3, checked 2026-11-15).
 
-0. **P1-colour: a lone colour preference is ignored** 🧪
-   (`assign_colors_to_pair.py`). The due-colour step only fires when
-   *both* players have a due colour. If only one does (colour
-   difference ≠ 0) and the other has difference 0, the decision falls
-   through to the lower-TPN player's alternation and can override the
-   real preference. Example: `['B','W']` (TPN 1) vs `['W','B','W']`
-   (TPN 2): the second player needs Black but gets White. FIDE
-   allocation grants the preference that exists, or the stronger one.
-   This predates v1.2; the `color_streak` fix only made it visible in
-   `Test_Big_Problem.json`. Test:
-   `test_color_allocation.py::test_only_preference_present_is_granted`.
-
-1. **Absolute colour preference is only half-implemented.**
-   `check_color_constraint` enforces "not the same colour three times
-   in a row" only. The Dutch system also treats a colour difference
-   beyond ±1 as an absolute preference: two players with the same
-   absolute preference must not meet. It also has a topscorer
-   exception in the final round. Neither is implemented.
-2. **The bye is chosen before pairing, outside the completion check.**
-   `assign_bye` runs first: lowest score, then highest TPN. In FIDE
-   Dutch, the pairing-allocated bye falls out of pairing the lowest
-   bracket and must keep the round completable. At minimum, only
-   choose a bye whose removal leaves the field `is_pairable`. That's
-   cheap, because `is_pairable` already exists.
-3. **Forfeits aren't modeled.** There is no forfeit result in the GUI.
-   `had_forfeit_win` is saved/loaded and checked by `assign_bye` but
-   never set. Forfeited games would currently count as played for
-   rematch purposes and for Buchholz. Add `+:-`, `-:+` and `-:-`
-   results; set `had_forfeit_win` (and "scored without playing") for
-   bye eligibility; exclude forfeits from colour history and from the
-   no-rematch set as FIDE specifies. This needs a new persistent field
-   per the `_recalculate_all_stats` rule in CLAUDE.md.
-4. **D2: quality criteria (C6–C21).** Only colour preferences are
-   scored, and they're summed rather than compared hierarchically.
-   Float history isn't tracked at all (`floatingHistory` is commented
-   out in `_recalculate_all_stats`). Implementation order: (a) record
-   up/down-floats per round as a replayable field; (b) make
-   `how_perfect_is_candidate` return a tuple ordered by criterion
-   priority, compared lexicographically; (c) add the criteria one at a
-   time, each with a test.
-5. **C4 downfloater choice.** `pair_round` sorts C4 candidates by
-   (max score, sum score, max rating, sum rating, −min TPN). Check this
-   against the FIDE rule for choosing which players float. It's a
-   tie-break decision, and per D3 it must be recorded in
-   `docs/FIDE_DEVIATIONS.md` if it deviates.
-6. **D1/D3 performance approximations.** Keep them, but expose
-   `STRICT_FIDE_MODE` in the GUI (for example under Tournament
-   settings), and print a note in the pairing narration when the D1
-   cap actually cut a search short.
-7. **Reference cross-check.** Add a TRF(x) exporter and compare
-   SiSTM's pairings against bbpPairings or JaVaFo on many generated
+1. **N5 Colour allocation (Art. 5.2)** 🧪. Rewrite
+   `assign_colors_to_pair` as the literal 5.2.1–5.2.5 cascade:
+   classify each preference as absolute/strong/mild (Art. 1.7); grant
+   both, else the stronger one, else alternate to the most recent round
+   with differing colours, else the higher-ranked player's
+   preference, else the TPN parity with the initial colour. This fixes
+   the pinned lone-preference bug
+   (`test_color_allocation.py::test_only_preference_present_is_granted`).
+   Add one test per sub-article.
+2. **N1 Absolute colour preference (Art. 1.7.1, C3, Art. 1.8).** Add the
+   colour-difference condition (> +1 / < −1) to
+   `check_color_constraint`, and the final-round topscorer exemption.
+   The exemption needs `total_rounds` in `TournamentState`, passed
+   through the bridge.
+3. **N2 Bye selection (Art. 1.9.1, C4, C5, C9).** Short term: in
+   `assign_bye`, among eligible candidates in C5 order, take the first
+   whose removal leaves the field pairable (`is_pairable`, cheap). Long
+   term: let the bye fall out of pairing the last bracket.
+4. **N4 Forfeits.** Add `+:-`, `-:+` and `-:-` results. Set
+   `had_forfeit_win` (C2); keep forfeits out of the colour history and
+   the rematch set. This is a new persistent field, so follow the
+   `_recalculate_all_stats` rule in CLAUDE.md.
+5. **D2 Quality criteria (C5–C21, Art. 2.3–2.4).** Only colour
+   preferences are scored, and they're summed, not compared
+   hierarchically. Float history isn't tracked (`floatingHistory` is
+   commented out). Order of work: (a) record up/down-floats per round as
+   a replayable field; (b) make `how_perfect_is_candidate` return a
+   tuple in criterion priority order, compared lexicographically; (c)
+   add criteria one at a time, each with a test.
+6. **C4 downfloater choice.** `pair_round` sorts C4 candidates by
+   (max score, sum score, max rating, sum rating, −min TPN). Compare
+   this with the C.04.3 rules for which players float. If it deviates,
+   record it as a D/N entry (see D3).
+7. **D1/D3.** Expose `STRICT_FIDE_MODE` in the GUI, and narrate when
+   the D1 cap actually cut a search short.
+8. **Reference cross-check.** Add a TRF(x) exporter and compare
+   pairings against bbpPairings or JaVaFo on many generated
    tournaments. This is the only practical way to *demonstrate*
-   conformance; the unit tests can only check the rules we already
-   know about.
+   conformance and to find unknown N-entries.
 
 ---
 
 ## P1 — Test gaps
 
-1. **Simulation/property test** (once P0-2 is fixed): play
+1. **Simulation/property test:** play
    hundreds of random tournaments and assert the absolute invariants
-   every round. The invariants are: no rematch, no third consecutive
-   colour, at most one bye, never to a `had_pairing_bye` player, and
-   every active player paired. Mark it `@pytest.mark.slow`.
+   every round. Invariants: no rematch, no third consecutive colour, at
+   most one bye and never to a `had_pairing_bye` player, every active
+   player paired, and `UnpairableRoundError(legal_pairing_exists=False)`
+   only when `can_complete_round` is really False. Mark it `@pytest.mark.slow`.
    `hypothesis` is a good fit. The ad-hoc script that found P0-1 to
    P0-3 is a ready starting point. It lives in this session's history
    and isn't checked in; reconstruct it from `tests/helpers.py`
@@ -178,10 +169,11 @@ Article numbers below are deliberately omitted where not yet checked.
    edits through a `SwissTournament.update_player(name, rating, sex)`
    method. Then `SwissTournament` no longer needs a `gui` reference,
    and tests no longer need `FakeGui`.
-2. **Pairing failures:** show the arbiter what went wrong and what to
-   do (see P0-2), not a raw exception string. Offer "pair manually /
-   override" for genuinely unpairable rounds.
-3. **Result entry:** forfeits (P1-3), requested half-/zero-point byes,
+2. **Manual pairing for unpairable rounds:** since v1.2 the GUI shows
+   the `UnpairableRoundError` message (Art. 1.9.3). The arbiter still
+   has no way to act on it in the app: add a manual-pairing /
+   override dialog.
+3. **Result entry:** forfeits (P1-4), requested half-/zero-point byes,
    and withdrawing a player for a single round.
 4. **Split `TournamentGUI.py`** (≈1,300 lines, 36 methods) into
    `frontend/widgets/` and `frontend/dialogs/` (player table, round

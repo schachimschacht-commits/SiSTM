@@ -166,6 +166,11 @@ introduce a second style.
   includes byes from joining the tournament late, not just real
   assigned byes — see "Late entries" below. If you touch bye logic,
   preserve this invariant.
+- **Unpairable rounds** (FIDE C.04.3 Art. 1.9.3): the engine never
+  completes an impossible round by improvising (extra byes, dropped
+  players, relaxed absolute criteria). It raises `UnpairableRoundError`,
+  the bridge passes it through unchanged, `SwissTournament` rolls the
+  round back, and the GUI shows the message. Keep that chain intact.
 - **`SwissTournament._recalculate_all_stats()`** is the single source of
   truth rebuild: resets all derived player stats to zero, then replays
   `self.rounds` from scratch. It's called after editing a past result or
@@ -209,10 +214,12 @@ never needs reverting.
    pairable, then `pair_bracket` → `find_valid_candidate` searches
    transpositions/exchanges for a legal pairing, `assign_colors_to_candidate`
    assigns colors.
-4. Leftover downfloaters after the last scoregroup get a bye. This
-   fallback does **not** check `had_pairing_bye` and can award several
-   byes in one round — it's how bracket-pairing failures currently
-   surface (see NEXT_STEPS.md P0-2).
+4. Before step 2, `can_complete_round` checks that a complete legal
+   round-pairing exists. If it doesn't, or if any player is left
+   unpaired after the last scoregroup, or if bracket candidate
+   generation gives up, `pair_round` raises `UnpairableRoundError`
+   (FIDE Art. 1.9.3: the Chief Arbiter decides). It never hands out
+   extra byes.
 5. Output sorted by score, combined score, then TPN.
 
 ## Known rough edges (don't "clean up" silently in unrelated changes)
@@ -225,10 +232,13 @@ never needs reverting.
 - State and engine each have their own `Player` class (see "Project
   overview") — don't "simplify" by merging them; that's what the
   bridge is for.
-- Performance approximations that deviate from strict FIDE conformance
-  (candidate-search early exit, partial quality-criteria scoring) are
-  tracked in `docs/FIDE_DEVIATIONS.md`, not here — check it before
-  touching `find_valid_candidate.py` or `how_perfect_is_candidate.py`.
+- Every departure from FIDE C.04.3 is tracked in
+  `docs/FIDE_DEVIATIONS.md`: D-entries for intentional performance
+  approximations, N-entries for unimplemented rules, defects and policy
+  choices (e.g. N3: late entrants never get the bye, which is stricter
+  than C2). Check it before touching pairing, colour or bye logic. If
+  you add or close a deviation, update it in the same change and cite
+  the article.
 - Confirmed bugs (each pinned by a strict-xfail test) and the roadmap
   live in `NEXT_STEPS.md`. Fix them as their own task, not as a side
   effect of unrelated changes.
