@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QHeaderView
 
 from backend import __version__
 from backend.state.SwissTournament import SwissTournament
+from frontend.autosave_directory import autosave_directory
 from frontend.create_pairings_pdf import create_pairings_pdf
 
 FIDE_HANDBOOK_URL = "https://handbook.fide.com/chapter/C0403202602"
@@ -1139,14 +1140,13 @@ class TournamentGUI(QMainWindow):
         """Auto-save tournament data"""
         if self.tournament:
             try:
-                if not os.path.exists('tournaments'):
-                    os.makedirs('tournaments')
-                
                 safe_name = "".join(c for c in self.tournament.name if c.isalnum() or c in (' ', '-', '_')).rstrip()
-                filename = f"tournaments/{safe_name}_autosave.json"
-                self.tournament.save_to_file(filename)
-            except Exception:
-                pass  # Silent auto save
+                filename = autosave_directory() / f"{safe_name}_autosave.json"
+                self.tournament.save_to_file(str(filename))
+                self.statusBar().showMessage(f"Autosaved to {filename}", 5000)
+            except Exception as e:
+                # Don't interrupt the arbiter with a dialog, but never fail silently.
+                self.statusBar().showMessage(f"AUTOSAVE FAILED: {e} - use File > Save", 0)
                 
     def save_tournament(self):
         """Manually save tournament with file dialog"""
@@ -1175,7 +1175,7 @@ class TournamentGUI(QMainWindow):
         filename, _ = QFileDialog.getOpenFileName(
             self,
             "Load Tournament",
-            "",
+            str(autosave_directory()),
             "JSON files (*.json);;All files (*.*)"
         )
         

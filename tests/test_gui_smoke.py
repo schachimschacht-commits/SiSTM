@@ -37,7 +37,10 @@ def window(app, monkeypatch):
                         staticmethod(lambda parent, title, text: shown.append(("about", title, text))))
     w = gui_module.TournamentGUI()
     w.auto_save_timer.stop()
-    w.schedule_auto_save = lambda: None     # don't write autosaves from tests
+    # Never autosave from tests: closeEvent() autosaves too, and a test
+    # tournament named like a real one would overwrite tournaments/*.json.
+    w.schedule_auto_save = lambda: None
+    w.auto_save = lambda: None
     w.shown = shown
     yield w
     w.close()
@@ -143,3 +146,34 @@ def test_names_are_never_editable_before_start(window) -> None:
     _gui_tournament(window)
     assert not window.players_table.item(0, 0).flags() & Qt.ItemIsEditable
     assert window.players_table.item(0, 2).flags() & Qt.ItemIsEditable
+
+
+def test_autosave_directory_prefers_local_tournaments_folder(tmp_path: Path, monkeypatch) -> None:
+    from frontend.autosave_directory import autosave_directory
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "tournaments").mkdir()
+    assert autosave_directory() == Path("tournaments")
+
+
+def test_autosave_directory_falls_back_to_documents(tmp_path: Path, monkeypatch) -> None:
+    from frontend.autosave_directory import autosave_directory
+    workdir = tmp_path / "somewhere"
+    workdir.mkdir()
+    home = tmp_path / "home"
+    monkeypatch.chdir(workdir)
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    result = autosave_directory()
+    assert result == home / "Documents" / "SiSTM"
+    assert result.is_dir()
+    assert not (workdir / "tournaments").exists()
+
+
+def test_failed_autosave_is_reported_in_status_bar(window, monkeypatch) -> None:
+    window.tournament = new_tournament(2, 1)
+
+    def boom(filename):
+        raise PermissionError("read-only")
+    monkeypatch.setattr(window.tournament, "save_to_file", boom)
+    gui_module.TournamentGUI.auto_save(window)     # the real method (fixture stubs it)
+    assert "AUTOSAVE FAILED" in window.statusBar().currentMessage()
