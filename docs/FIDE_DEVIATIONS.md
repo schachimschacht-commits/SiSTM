@@ -174,12 +174,12 @@ are pinned by a strict-xfail test.
 
 `assign_colors_to_pair` now implements Art. 5.2.1–5.2.5 literally:
 preferences are classified as absolute/strong/mild (Art. 1.7) and
-granted by the cascade, ranking per Art. 1.2 (score, then TPN). Two
-residual details remain:
-- **Initial colour not saved.** The initial colour (Art. 5.1) is drawn
-  in round 1 but not saved with the tournament. After reloading a
-  saved tournament, 5.2.5 falls back to "Black". This only matters
-  when 5.2.1–5.2.4 can't decide.
+granted by the cascade, ranking per Art. 1.2 (score, then TPN). The
+initial colour (Art. 5.1) is drawn once before round 1 and saved with
+the tournament (since v1.3). Files saved earlier have none; for them,
+5.2.5 falls back to "Black" when 5.2.1–5.2.4 can't decide. TPNs are
+fixed from round 1 on, even if ratings were corrected in the player
+table before the start. Residual detail:
 - **Players with missing rounds.** For 5.2.3, the colour histories are
   aligned by round from the end. A withdrawn-and-reinstated player
   has no entries for the rounds missed, so alignment can be off for

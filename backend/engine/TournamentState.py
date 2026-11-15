@@ -11,6 +11,8 @@ class TournamentState:
     name: str
     round_number: int
     players: List[Player]
+    # FIDE C.04.3 Art. 5.1 initial colour ('W'/'B'), if already drawn.
+    initial_color: str | None = None
     
     def get_unpaired_players(self) -> List[Player]:
         """Get all players who need to be paired"""

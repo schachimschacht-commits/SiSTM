@@ -48,7 +48,8 @@ def convert_to_pairing_format(tournament) -> TournamentState:
     state = TournamentState(
         name=tournament.name,
         round_number=tournament.current_round,
-        players=pairing_players
+        players=pairing_players,
+        initial_color=getattr(tournament, 'initial_color', None),
     )
     
     return state

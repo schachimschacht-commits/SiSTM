@@ -76,10 +76,12 @@ Each item corresponds to an entry in `docs/FIDE_DEVIATIONS.md`, which
 quotes the rule and its article (C.04.3, checked 2026-11-15).
 
 1. ~~**N5 Colour allocation (Art. 5.2)**~~: done in v1.3, with tests per
-   sub-article in `test_color_allocation.py`. Follow-up: **save the
-   initial colour** (Art. 5.1) with the tournament: a new persistent
-   field, drawn once in round 1, passed through the bridge into
-   `config`/`TournamentState`. Right now it's lost on reload.
+   sub-article in `test_color_allocation.py`. Also done in v1.3: the
+   initial colour (Art. 5.1) is saved with the tournament
+   (`SwissTournament.initial_color` → bridge → `TournamentState`), and
+   GUI TPNs are recomputed at round 1, so they equal the engine's
+   numbering even after rating corrections in the table. Before that,
+   TPNs could change between round 1 and round 2.
 2. **N1 Topscorer exemption (Art. 1.8).** The colour-difference half of
    the absolute preference is enforced since v1.3. Still missing: the
    final-round exemption for topscorers, which needs `total_rounds` in

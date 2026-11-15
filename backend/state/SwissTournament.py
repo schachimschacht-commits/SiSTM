@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import List, Set, Dict
 import json
+import random
 
 from backend.bridge.integration_bridge import generate_pairings_for_gui
 from backend.state.Player import Player
@@ -25,6 +26,9 @@ class SwissTournament:
         self.created_date = datetime.now().isoformat()
         self.tournament_started = False
         self.withdrawn_players: Set[str] = set()
+        # FIDE C.04.3 Art. 5.1: drawn by lot before round 1, then fixed.
+        # None for files saved before v1.3 (engine falls back to Black).
+        self.initial_color: str | None = None
         
     def add_player(self, name: str, sex: str, rating: int, score: float) -> bool:
         """Add a player to the tournament"""
@@ -112,6 +116,11 @@ class SwissTournament:
                 p.rating = self.gui.get_rating_of_player(r, 2)
                 p.sex = self.gui.get_sex_of_player(r, 1)
                 r += 1
+            # Ratings may have been corrected in the table since the
+            # players were added; TPNs must follow (and stay fixed after).
+            self._assign_tpns_by_rating()
+            if self.initial_color is None:
+                self.initial_color = random.choice(['W', 'B'])
 
         try:
             # Use FIDE pairing engine
@@ -315,6 +324,22 @@ class SwissTournament:
         # Recalculate derived stats
         self.update_player_stats()
 
+    def _assign_tpns_by_rating(self) -> None:
+        """Number players by rating (desc), then name - the pairing engine's order.
+
+        Active players come first and withdrawn ones after, so that the
+        numbers equal what the engine computes for the players it pairs in
+        round 1 (TournamentState.recalculateTPN over active players only).
+        TPN parity matters for colour allocation (Art. 5.2.5).
+        """
+        def rating_order(p: Player):
+            return (-p.rating, p.name)
+
+        active = sorted([p for p in self.players.values() if not self.is_withdrawn(p.name)], key=rating_order)
+        withdrawn = sorted([p for p in self.players.values() if self.is_withdrawn(p.name)], key=rating_order)
+        for number, player in enumerate(active + withdrawn, start=1):
+            player.tpn = number
+
     def _apply_late_entry_padding(self, player: Player):
         """Pad a late entrant's history for rounds they missed before joining,
         and mark them ineligible for a future pairing-allocated bye."""
@@ -334,6 +359,7 @@ class SwissTournament:
             'created_date': self.created_date,
             'tournament_started': self.tournament_started,
             'withdrawn_players': list(self.withdrawn_players),
+            'initial_color': self.initial_color,
             'players': {
                 name: {
                     'name': p.name,
@@ -378,6 +404,7 @@ class SwissTournament:
         tournament.created_date = data['created_date']
         tournament.tournament_started = data['tournament_started']
         tournament.withdrawn_players = set(data.get('withdrawn_players', []))
+        tournament.initial_color = data.get('initial_color')
         
         # Load players
         for name, pdata in data['players'].items():

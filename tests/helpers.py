@@ -40,12 +40,15 @@ class FakeGui:
 
     def __init__(self) -> None:
         self.tournament: SwissTournament | None = None
+        # Simulates ratings edited in the GUI table: name -> rating.
+        self.table_ratings: Dict[str, int] = {}
 
     def _row(self, row: int):
         return list(self.tournament.players.values())[row]
 
     def get_rating_of_player(self, row: int, column: int) -> int:
-        return self._row(row).rating
+        player = self._row(row)
+        return self.table_ratings.get(player.name, player.rating)
 
     def get_sex_of_player(self, row: int, column: int) -> str:
         return self._row(row).sex

@@ -38,8 +38,15 @@ def pair_round(state: TournamentState) -> List[Pairing]:
             so the engine never hands out extra or repeated byes instead
             (C2 / Art. 2.1.2, Art. 1.9.1).
     """
+    # Art. 5.1: the initial colour is drawn once before round 1. Use the
+    # caller's drawn colour if given (persisted by SwissTournament); draw
+    # here only for engine-only callers that don't supply one.
+    if state.initial_color is not None:
+        config.initial_color = state.initial_color
     if state.round_number == 1:
-        config.initial_color = random.choice(['W', 'B'])
+        if state.initial_color is None:
+            config.initial_color = random.choice(['W', 'B'])
+            state.initial_color = config.initial_color
         print(f"Initial color is {config.initial_color}")
         state.recalculateTPN()
     print(f"\n{'='*60}")

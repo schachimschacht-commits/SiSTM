@@ -122,6 +122,7 @@ def _tournament_state(t: SwissTournament) -> dict:
         "created_date": t.created_date,
         "tournament_started": t.tournament_started,
         "withdrawn_players": set(t.withdrawn_players),
+        "initial_color": t.initial_color,
         "players": player_snapshot(t),
         "rounds": rounds,
     }
