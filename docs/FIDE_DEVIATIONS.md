@@ -147,22 +147,21 @@ are pinned by a strict-xfail test.
   choice would not, the round fails with an "engine defect"
   `UnpairableRoundError` where FIDE would pair it.
 
-## N3 — Late entrants are never eligible for the bye (project policy vs. C2, C9)
+## N3 — Late entrants are never eligible for the bye (organizer policy vs. C2, C9)
 
 - **Rule:** C2 (Art. 2.1.2) excludes only players who already received
   a pairing-allocated bye, or who already scored a win's points in one
   round without playing. A late entrant who scored **0** for the
-  rounds they missed is still eligible. C9 only gives them lower
-  priority.
-- **What we do:** by project rule (CLAUDE.md, "Late entries"), late
-  entrants are marked `had_pairing_bye = True` and never receive the
-  bye.
-- **Impact:** stricter than FIDE. It can make a round harder to
-  complete, or move the bye to a different player. If late entrants are
-  awarded points for missed rounds (as some organizers do), the C2
-  exclusion does apply to any round scored as a win. The current model
-  awards 0 points, so it doesn't. Decide whether to keep this policy
-  or switch to the FIDE rule.
+  rounds they missed would still be eligible under FIDE; C9
+  (Art. 2.4.4) only gives them lower priority.
+- **What we do:** late entrants are marked `had_pairing_bye = True` for
+  the rounds they missed, so they never receive the bye.
+- **Status:** **deliberate organizer policy** for Schach im Schacht
+  tournaments (decided 2026-11-15). It won't be changed towards FIDE.
+- **Impact:** stricter than FIDE. In a small field it can make a round
+  harder to complete, or move the bye to a different player. Arbiters
+  of FIDE-rated events who need the strict C2 behavior should be aware
+  of it.
 
 ## N4 — Forfeits and "scored without playing" not modeled (C2, C1)
 

@@ -65,15 +65,11 @@ now get the clear message. Tests: `tests/test_unpairable_round.py`,
   `test_engine_defect_reaches_the_arbiter_as_a_clear_error`, which
   pins today's fallback.
 
-### P0-4 Decide the late-entry bye policy (FIDE_DEVIATIONS N3)
-The project rule "late entrants never get the bye" is stricter than C2
-(Art. 2.1.2). FIDE only excludes players who already had the bye or
-already scored a win without playing; late entrants with 0 points for
-missed rounds stay eligible, at lower priority (C9, Art. 2.4.4).
-This is an organizer decision, not a code bug. Either keep the rule
-and leave N3 documented, or switch to FIDE: drop the
-`had_pairing_bye = True` from `_apply_late_entry_padding` and implement
-C9. Then update CLAUDE.md "Late entries" and the late-entry tests.
+### ~~P0-4 Decide the late-entry bye policy~~ — decided 2026-11-15
+Late entrants never receive a pairing-allocated bye. This is a
+deliberate organizer policy, stricter than C2. It is documented as N3
+in `docs/FIDE_DEVIATIONS.md` and as a domain rule in CLAUDE.md. No
+change planned.
 
 ---
 

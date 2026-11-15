@@ -166,6 +166,11 @@ introduce a second style.
   includes byes from joining the tournament late, not just real
   assigned byes — see "Late entries" below. If you touch bye logic,
   preserve this invariant.
+- **Late entrants never receive a pairing-allocated bye.** This is a
+  deliberate organizer decision, confirmed 2026-11-15. It is stricter
+  than FIDE C2 (Art. 2.1.2), which would still allow it, and it is
+  documented as N3 in `docs/FIDE_DEVIATIONS.md`. Don't "fix" it
+  towards FIDE, and don't suggest switching unless the organizer asks.
 - **Unpairable rounds** (FIDE C.04.3 Art. 1.9.3): the engine never
   completes an impossible round by improvising (extra byes, dropped
   players, relaxed absolute criteria). It raises `UnpairableRoundError`,
