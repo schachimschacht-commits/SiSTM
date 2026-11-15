@@ -15,13 +15,18 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from PySide6.QtWidgets import QHeaderView
 
+from backend import __version__
 from backend.state.SwissTournament import SwissTournament
+from frontend.create_pairings_pdf import create_pairings_pdf
+
+FIDE_HANDBOOK_URL = "https://handbook.fide.com/chapter/C0403202602"
+MAX_RATING = 3500
 
 
 class TournamentGUI(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Schach im Schacht - Tournament Manager")
+        self.setWindowTitle(f"Schach im Schacht - Tournament Manager {__version__}")
         self.setGeometry(100, 100, 1000, 650)
         self.setMinimumSize(800, 550)
         
@@ -63,6 +68,11 @@ class TournamentGUI(QMainWindow):
         menubar = self.menuBar()
         file_menu = menubar.addMenu("&File")
 
+        open_action = QAction("Open Tournament...", self)
+        open_action.setShortcut(QKeySequence.Open)  # Ctrl+O
+        open_action.triggered.connect(self.load_tournament)
+        file_menu.addAction(open_action)
+
         save_action = QAction("Save Tournament", self)
         save_action.setShortcut(QKeySequence.Save)  # Ctrl+S / Cmd+S
         save_action.triggered.connect(self.save_tournament)
@@ -70,10 +80,41 @@ class TournamentGUI(QMainWindow):
 
         file_menu.addSeparator()
 
+        pairings_action = QAction("Print Pairings (PDF)...", self)
+        pairings_action.setShortcut(QKeySequence.Print)  # Ctrl+P
+        pairings_action.triggered.connect(self.export_pairings_pdf)
+        file_menu.addAction(pairings_action)
+
+        report_action = QAction("Export Tournament Report (PDF)...", self)
+        report_action.setShortcut(QKeySequence("Ctrl+E"))
+        report_action.triggered.connect(self.export_pdf)
+        file_menu.addAction(report_action)
+
+        file_menu.addSeparator()
+
         exit_action = QAction("Exit", self)
         exit_action.setShortcut(QKeySequence.Quit)
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
+
+        help_menu = menubar.addMenu("&Help")
+        about_action = QAction("About", self)
+        about_action.triggered.connect(self.show_about)
+        help_menu.addAction(about_action)
+
+    def show_about(self):
+        """Version, pairing system and conformance notes."""
+        QMessageBox.about(
+            self,
+            "About",
+            f"<h3>Schach im Schacht - Tournament Manager {__version__}</h3>"
+            "<p>Swiss-system pairings following the FIDE Dutch System "
+            f"(<a href='{FIDE_HANDBOOK_URL}'>FIDE Handbook C.04.3</a>).</p>"
+            "<p>Known deviations from the FIDE rules are documented in "
+            "<i>docs/FIDE_DEVIATIONS.md</i>. If a round cannot be paired, "
+            "the program stops and leaves the decision to the Chief Arbiter "
+            "(Art. 1.9.3).</p>"
+        )
 
     def create_setup_tab(self):
         tab = QWidget()
@@ -224,7 +265,14 @@ class TournamentGUI(QMainWindow):
         self.start_round_btn = QPushButton("Start Next Round")
         self.start_round_btn.clicked.connect(self.start_round)
         self.start_round_btn.setEnabled(False)
-        layout.addWidget(self.start_round_btn)
+
+        self.print_pairings_btn = QPushButton("Print Pairings (PDF)")
+        self.print_pairings_btn.clicked.connect(self.export_pairings_pdf)
+
+        round_buttons = QHBoxLayout()
+        round_buttons.addWidget(self.start_round_btn, 3)
+        round_buttons.addWidget(self.print_pairings_btn, 1)
+        layout.addLayout(round_buttons)
         
         # Results table
         results_group = QGroupBox("Enter Results")
@@ -330,9 +378,12 @@ class TournamentGUI(QMainWindow):
         
         # Standings table
         self.standings_table = QTableWidget()
-        self.standings_table.setColumnCount(4)
-        self.standings_table.setHorizontalHeaderLabels(["Name", "Score", "Buchholz", "Status"])
+        self.standings_table.setColumnCount(7)
+        self.standings_table.setHorizontalHeaderLabels(
+            ["Rk", "Name", "Rating", "Points", "Buchholz", "Progressive", "Status"])
         self.standings_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.standings_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.standings_table.verticalHeader().setVisible(False)
         self.standings_table.setEditTriggers(QTableWidget.NoEditTriggers)
         layout.addWidget(self.standings_table)
         
@@ -561,9 +612,18 @@ class TournamentGUI(QMainWindow):
                         player_name = f"{player.name} (Late Entry)"
                         status = "Late Entry"
                 
-                self.players_table.setItem(row, 0, QTableWidgetItem(player_name))
-                self.players_table.setItem(row, 1, QTableWidgetItem(player.sex))
-                self.players_table.setItem(row, 2, QTableWidgetItem(str(player.rating)))
+                name_item = QTableWidgetItem(player_name)
+                sex_item = QTableWidgetItem(player.sex)
+                rating_item = QTableWidgetItem(str(player.rating))
+                # Names are keys and can't be renamed here. Sex and rating
+                # are read back when round 1 starts and fixed afterwards.
+                name_item.setFlags(name_item.flags() & ~Qt.ItemIsEditable)
+                if self.tournament.tournament_started:
+                    sex_item.setFlags(sex_item.flags() & ~Qt.ItemIsEditable)
+                    rating_item.setFlags(rating_item.flags() & ~Qt.ItemIsEditable)
+                self.players_table.setItem(row, 0, name_item)
+                self.players_table.setItem(row, 1, sex_item)
+                self.players_table.setItem(row, 2, rating_item)
                 
                 status_combo = QComboBox()
                 status_combo.setStyleSheet(
@@ -630,7 +690,10 @@ class TournamentGUI(QMainWindow):
         if len(active_players) < 2:
             QMessageBox.critical(self, "Error", "Need at least 2 active players to start a round")
             return
-        
+
+        if not self.tournament.tournament_started and not self.validate_player_table():
+            return
+
         try:
             started = self.tournament.start_next_round()
         except ValueError as e:
@@ -653,6 +716,49 @@ class TournamentGUI(QMainWindow):
         else:
             QMessageBox.information(self, "Info", "Tournament is complete!")
             
+    def validate_player_table(self) -> bool:
+        """Check ratings/sex typed into the player table before round 1.
+
+        Shows a warning naming the first bad row and returns False, instead
+        of letting start_next_round() fail on the value.
+        """
+        for row in range(self.players_table.rowCount()):
+            name = self.players_table.item(row, 0).text()
+            rating_text = self.players_table.item(row, 2).text().strip()
+            sex_text = self.players_table.item(row, 1).text().strip()
+            problem = None
+            if not rating_text.isdigit() or not 0 <= int(rating_text) <= MAX_RATING:
+                problem = f"Rating '{rating_text}' is not a whole number between 0 and {MAX_RATING}."
+            elif not sex_text:
+                problem = "Sex is empty."
+            if problem:
+                self.tabs.setCurrentIndex(1)
+                self.players_table.selectRow(row)
+                QMessageBox.warning(self, "Check player list", f"{name}: {problem}")
+                return False
+        return True
+
+    def export_pairings_pdf(self):
+        """Save the current round's pairing list as a PDF (for the venue wall)."""
+        if not self.tournament or not self.tournament.rounds:
+            QMessageBox.warning(self, "No pairings", "No round has been paired yet.")
+            return
+        safe_name = "".join(c for c in self.tournament.name if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            "Print Pairings",
+            f"{safe_name}_round{len(self.tournament.rounds)}_pairings.pdf",
+            "PDF files (*.pdf);;All files (*.*)"
+        )
+        if not filename:
+            return
+        try:
+            create_pairings_pdf(self.tournament, filename)
+        except Exception as e:
+            QMessageBox.critical(self, "Export Error", f"Failed to create the pairing list:\n\n{e}")
+            return
+        QMessageBox.information(self, "Pairings saved", f"Pairing list saved to:\n{os.path.basename(filename)}")
+
     def update_round_info(self):
         if not self.tournament:
             self.round_info.setText("No tournament created")
@@ -993,16 +1099,19 @@ class TournamentGUI(QMainWindow):
             if self.tournament.is_withdrawn(player.name):
                 status = "Withdrawn"
             
-            self.standings_table.setItem(row, 0, QTableWidgetItem(str(player.name)))
-            self.standings_table.setItem(row, 1, QTableWidgetItem(str(player.score)))
-            self.standings_table.setItem(row, 2, QTableWidgetItem(f"{player.buchholz:.1f}"))
+            self.standings_table.setItem(row, 0, QTableWidgetItem(str(i)))
+            self.standings_table.setItem(row, 1, QTableWidgetItem(str(player.name)))
+            self.standings_table.setItem(row, 2, QTableWidgetItem(str(player.rating)))
+            self.standings_table.setItem(row, 3, QTableWidgetItem(f"{player.score:g}"))
+            self.standings_table.setItem(row, 4, QTableWidgetItem(f"{player.buchholz:g}"))
+            self.standings_table.setItem(row, 5, QTableWidgetItem(f"{player.sum_points:g}"))
             
             status_item = QTableWidgetItem(status)
             if status == "Withdrawn":
                 status_item.setForeground(QColor(220, 53, 69))
             else:
                 status_item.setForeground(QColor(40, 167, 69))
-            self.standings_table.setItem(row, 3, status_item)
+            self.standings_table.setItem(row, 6, status_item)
 
             bg = QApplication.palette().base().color()
             if self.tournament.is_withdrawn(player.name):
