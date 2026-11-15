@@ -155,8 +155,16 @@ introduce a second style.
   `SwissTournament.add_player`/`remove_player` before the tournament
   starts.
 - **Absolute criteria** (must never be violated by any candidate
-  pairing): no rematches (`check_no_rematch`), no forced illegal color
-  assignment after 2-in-a-row same color (`check_color_constraint`).
+  pairing): no rematches (`check_no_rematch`), and no colour against an
+  absolute colour preference (`check_color_constraint`: two in a row,
+  or |colour difference| > 1; FIDE C3 / Art. 1.7.1).
+- **Candidate order is FIDE order.** `generate_legal_transpositions`
+  must yield exactly the transpositions that
+  `validate_candidate_with_colors` would accept, in
+  `itertools.permutations` order (pinned by
+  `tests/test_generate_legal_transpositions.py`). If validation gains a
+  new per-pair check, add it to the generator's `legal` mask too.
+  If it gains a non-pairwise check, the generator's equivalence breaks.
 - **Quality criteria** are best-effort, scored by
   `how_perfect_is_candidate` (`[cp, scp]`; all-zero = perfect). Never
   promote a quality criterion to reject a candidate outright — that's
@@ -231,9 +239,10 @@ never needs reverting.
 
 - Dead/commented branches exist (e.g. `find_valid_candidate.py`) —
   leave as-is unless the task is specifically to clean them up.
-- `is_pairable`'s C4 downfloat search is exponential in the worst case;
-  fine at club-tournament sizes, flag if a task pushes toward large
-  fields.
+- `pair_round`'s C4 downfloat search (combinations × `is_pairable`)
+  is exponential in the worst case. It's fine up to ~150 players in
+  simulation (see NEXT_STEPS.md "Performance"); flag it if a task
+  pushes beyond that.
 - State and engine each have their own `Player` class (see "Project
   overview") — don't "simplify" by merging them; that's what the
   bridge is for.

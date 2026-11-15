@@ -113,25 +113,22 @@ are pinned by a strict-xfail test.
   broke C2 (Art. 2.1.2) and Art. 1.9.1 (at most one unpaired player)
   and awarded free points.
 
-## N1 — Absolute colour preference only partly enforced (C3, Art. 1.7.1, 1.8)
+## N1 — Topscorer exemption from C3 not implemented (Art. 1.8)
 
 - **Rule:** C3 (Art. 2.1.3): non-topscorers with the same absolute
-  colour preference shall not meet. Art. 1.7.1: a player has an
-  absolute colour preference when their colour difference (Art. 1.6,
-  Whites minus Blacks) is greater than +1 or less than −1, **or** when
-  they had the same colour in the two latest rounds they played.
-  Topscorers (Art. 1.8: over 50 % of the maximum possible score) are
-  exempt, and only when pairing the final round.
-- **What we do:** `check_color_constraint` enforces only the "same
-  colour in the two latest played rounds" half. The colour-difference
-  half isn't checked. Example: W, W, B, W has difference +2, so FIDE
-  gives an absolute preference for Black, but the engine also allows
-  White. The final-round topscorer exemption isn't implemented, so the
-  engine is stricter than FIDE there.
-- **Impact:** a player can receive a colour that FIDE forbids (after
-  unbalanced histories, typically involving byes or long tournaments).
-  In the final round, topscorers may get a worse pairing than FIDE
-  allows.
+  colour preference shall not meet. Art. 1.7.1: the preference is
+  absolute when the colour difference is beyond ±1, or after the same
+  colour in the two latest rounds played. Topscorers (Art. 1.8: over
+  50 % of the maximum possible score) are exempt, and only when
+  pairing the final round.
+- **What we do:** both conditions of Art. 1.7.1 are enforced for
+  everyone (`check_color_constraint`; the colour-difference part was
+  added in v1.3). The final-round topscorer exemption isn't
+  implemented, because the engine doesn't know `total_rounds`.
+- **Impact:** in the final round only, topscorers whose absolute
+  preferences clash can't be paired with each other, although FIDE
+  would allow it. This is stricter than FIDE and can change who meets
+  whom at the top in the last round.
 
 ## N2 — Pairing-allocated bye chosen before pairing (Art. 1.9.1, C4, C5, C9)
 
@@ -173,43 +170,42 @@ are pinned by a strict-xfail test.
   1-0/0-1. The game then counts as played (rematch history, colours,
   tiebreaks), and the winner stays eligible for a later bye.
 
-## N5 — Colour allocation differs from Art. 5.2 🧪
+## N5 — Colour allocation (Art. 5.2): closed in v1.3
 
-- **Rule:** for each pair, in descending priority (Art. 5.2):
-  5.2.1 grant both colour preferences; 5.2.2 grant the stronger
-  preference (absolute > strong > mild, Art. 1.7; if both absolute,
-  the wider colour difference); 5.2.3 alternate the colours with
-  respect to the most recent round in which one player had White and
-  the other Black; 5.2.4 grant the preference of the higher-ranked
-  player (Art. 1.2); 5.2.5 if the higher-ranked player has an odd TPN
-  give them the initial colour, otherwise the opposite.
-- **What we do (`assign_colors_to_pair`):** after the absolute
-  constraints, it compares the raw preference values (difference ≥ 2
-  wins) rather than the absolute/strong/mild categories. The due-colour
-  step only fires when *both* players have a due colour, so a lone
-  strong preference can be overridden (pinned in
-  `test_color_allocation.py`). Alternation uses only the lower-TPN
-  player's last colour, not the most recent round with differing
-  colours. Ranking uses TPN only, and the last resort is rating rather
-  than TPN parity with the initial colour.
-- **Impact:** colours differ from reference software in a noticeable
-  share of pairings, mostly when preferences are equal or only one
-  player has one. Absolute constraints are still respected, subject to
-  N1.
+`assign_colors_to_pair` now implements Art. 5.2.1–5.2.5 literally:
+preferences are classified as absolute/strong/mild (Art. 1.7) and
+granted by the cascade, ranking per Art. 1.2 (score, then TPN). Two
+residual details remain:
+- **Initial colour not saved.** The initial colour (Art. 5.1) is drawn
+  in round 1 but not saved with the tournament. After reloading a
+  saved tournament, 5.2.5 falls back to "Black". This only matters
+  when 5.2.1–5.2.4 can't decide.
+- **Players with missing rounds.** For 5.2.3, the colour histories are
+  aligned by round from the end. A withdrawn-and-reinstated player
+  has no entries for the rounds missed, so alignment can be off for
+  them. The General Handling Rules (Art. 3.4), which define this, are
+  not yet consulted.
 
-## N6 — Bracket candidate search can miss a legal pairing (Art. 2.2.1, 3.8.1) 🧪
+## N6 — Some rounds with a legal pairing are refused (Art. 2.2.1) 🧪
 
 - **Rule:** if a legal pairing exists, the round must be completed
-  (C4, Art. 2.2.1). If no candidate is perfect, the best available
-  candidate is chosen (Art. 3.8.1).
-- **What we do:** in some states, bracket candidate generation gives up
-  ("Big Problem, not pairable") even though `can_complete_round` proves
-  a legal round-pairing exists. Since v1.2 the engine then refuses the
-  round with an `UnpairableRoundError` saying a legal pairing exists,
-  and asks for manual pairing. It no longer crashes or hands out byes.
-- **Impact:** the arbiter has to pair that round by hand. In a
-  simulation of 105 small synthetic events (5–11 players, up to
-  n−1 rounds), this happened in 5.
+  (C4, Art. 2.2.1). A bracket consists of residents from a non-empty
+  scoregroup plus moved-down players (Art. 1.3.2); MDPs are paired
+  against residents, and the excess MDPs float on (Limbo,
+  Art. 3.2.4/3.3.4).
+- **What we do:** the Limbo is handled since v1.3. Still open: the bye
+  is assigned before pairing (N2), so the lowest scoregroup can lose
+  its only resident. Moved-down players then reach a "bracket" with no
+  residents and have nobody to be paired with. The engine's C4 check
+  (`is_pairable`, a general matching that lets MDPs pair each other)
+  is also weaker than the bracket structure, so upper brackets can
+  float too many players. The engine then refuses the round with an
+  `UnpairableRoundError` saying a legal pairing exists, and asks for
+  manual pairing. It never hands out byes or drops players.
+- **Impact:** the arbiter has to pair that round by hand. In
+  simulations it appears in very small fields (5–11 players, close to
+  n−1 rounds). No occurrences in 50–150-player simulations after the
+  v1.3 Limbo fix.
 
 ---
 

@@ -66,6 +66,26 @@ def test_third_same_color_is_forbidden(colors, forbidden) -> None:
     assert check_color_constraint(player, other)
 
 
+@pytest.mark.parametrize("colors, forbidden", [
+    (["W", "W", "B", "W"], "W"),          # CD +2, last two differ
+    (["B", "B", "W", "B"], "B"),          # CD -2, last two differ
+    (["W", "bye", "W", "B", "W"], "W"),   # byes have no colour (Art. 1.5)
+])
+def test_colour_difference_beyond_one_is_absolute(colors, forbidden) -> None:
+    # C3 / Art. 1.7.1: |colour difference| > 1 is an absolute preference.
+    player = make_player("A", colors=colors)
+    other = "B" if forbidden == "W" else "W"
+    assert not check_color_constraint(player, forbidden)
+    assert check_color_constraint(player, other)
+
+
+@pytest.mark.parametrize("colors", [["W", "B", "W"], ["B", "W", "B"], ["W", "B", "B", "W"]])
+def test_colour_difference_of_one_or_zero_is_not_absolute(colors) -> None:
+    player = make_player("A", colors=colors)
+    assert check_color_constraint(player, "W")
+    assert check_color_constraint(player, "B")
+
+
 def test_only_byes_means_no_color_history() -> None:
     player = make_player("A", colors=["bye", "bye"])
     assert check_color_constraint(player, "W")

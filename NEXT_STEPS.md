@@ -46,24 +46,21 @@ more than one bye to 0. 14 events hit a genuinely unpairable round and
 now get the clear message. Tests: `tests/test_unpairable_round.py`,
 `test_bye_eligibility.py::test_unpairable_round_raises_instead_of_handing_out_byes`.
 
-### P0-3 Bracket search misses a legal pairing (FIDE_DEVIATIONS N6) 🧪
-- **Where:** `generate_candidates_with_alternations.py` gives up with
-  "Big Problem, not pairable", reached via `pair_bracket` →
-  `find_valid_candidate`.
-- **Status:** no longer a crash. `pair_round` turns it into
-  `UnpairableRoundError(legal_pairing_exists=True)`, and the arbiter is
-  asked to pair the round by hand. It still happens in 5 of the 105
-  simulated events. Pinned case: 11 players, round 6. `assign_bye`
-  picks P02, and `is_pairable` confirms the rest can be paired.
-- **Likely area:** the C4 downfloat choice in `pair_round` picks
-  floaters by a heuristic sort, not by FIDE order. Check whether it
-  leaves a bracket that `is_pairable` can pair but the
-  transposition/exchange search cannot. N2 (choosing the bye before
-  pairing) can produce the same symptom.
+### P0-3 Rounds with a legal pairing can be refused (FIDE_DEVIATIONS N6) 🧪
+- **Status (v1.3):** the "Big Problem" crash is gone. Excess MDPs now
+  go to the Limbo (Art. 3.2.4) in `pair_bracket`, and 50–150-player
+  simulations complete. Small fields can still hit it: when the
+  pre-assigned bye (N2) empties the lowest scoregroup, MDPs end up with
+  no residents. The arbiter gets an `UnpairableRoundError` saying "a
+  legal pairing exists, pair manually".
+- **Real fix:** let the bye fall out of pairing the last bracket (N2),
+  and make the C4 look-ahead respect the bracket structure (MDPs pair
+  residents, Art. 3.3.3) rather than a general matching. That's a
+  rework of `pair_round`'s bracket loop and needs a reference
+  cross-check (P1-8).
 - **When fixed:** remove the xfail on
   `test_pairs_whenever_a_legal_pairing_exists`. Delete or adapt
-  `test_engine_defect_reaches_the_arbiter_as_a_clear_error`, which
-  pins today's fallback.
+  `test_engine_defect_reaches_the_arbiter_as_a_clear_error`.
 
 ### ~~P0-4 Decide the late-entry bye policy~~ — decided 2026-11-15
 Late entrants never receive a pairing-allocated bye. This is a
@@ -78,20 +75,15 @@ change planned.
 Each item corresponds to an entry in `docs/FIDE_DEVIATIONS.md`, which
 quotes the rule and its article (C.04.3, checked 2026-11-15).
 
-1. **N5 Colour allocation (Art. 5.2)** 🧪. Rewrite
-   `assign_colors_to_pair` as the literal 5.2.1–5.2.5 cascade:
-   classify each preference as absolute/strong/mild (Art. 1.7); grant
-   both, else the stronger one, else alternate to the most recent round
-   with differing colours, else the higher-ranked player's
-   preference, else the TPN parity with the initial colour. This fixes
-   the pinned lone-preference bug
-   (`test_color_allocation.py::test_only_preference_present_is_granted`).
-   Add one test per sub-article.
-2. **N1 Absolute colour preference (Art. 1.7.1, C3, Art. 1.8).** Add the
-   colour-difference condition (> +1 / < −1) to
-   `check_color_constraint`, and the final-round topscorer exemption.
-   The exemption needs `total_rounds` in `TournamentState`, passed
-   through the bridge.
+1. ~~**N5 Colour allocation (Art. 5.2)**~~: done in v1.3, with tests per
+   sub-article in `test_color_allocation.py`. Follow-up: **save the
+   initial colour** (Art. 5.1) with the tournament: a new persistent
+   field, drawn once in round 1, passed through the bridge into
+   `config`/`TournamentState`. Right now it's lost on reload.
+2. **N1 Topscorer exemption (Art. 1.8).** The colour-difference half of
+   the absolute preference is enforced since v1.3. Still missing: the
+   final-round exemption for topscorers, which needs `total_rounds` in
+   `TournamentState`, passed through the bridge.
 3. **N2 Bye selection (Art. 1.9.1, C4, C5, C9).** Short term: in
    `assign_bye`, among eligible candidates in C5 order, take the first
    whose removal leaves the field pairable (`is_pairable`, cheap). Long
@@ -119,6 +111,39 @@ quotes the rule and its article (C.04.3, checked 2026-11-15).
    conformance and to find unknown N-entries.
 
 ---
+
+## P1 — Engine bugs found in v1.3 (behavior kept as-is for now)
+
+1. **Heterogeneous exchange loop not nested**
+   (`generate_candidates_with_alternations.py`, "Try exchanges" block of
+   the heterogeneous branch). The loop over transpositions of `new_S2`
+   only assigns `candidate_part1`, so only the *last* transposition is
+   ever combined with the remainder candidates. Legal MDP pairings
+   after an S2↔remainder exchange are skipped. Fixing it changes
+   pairings in heterogeneous brackets, so do it with a reference
+   cross-check. A comment in the code marks the spot.
+2. **`generate_exchanges` materializes all combinations of a size**
+   before sorting. For very large brackets (≈40+ players in one
+   scoregroup) exchanges of size ≥ 3 would mean millions of entries.
+   It isn't reached in the 150-player simulations (the legal
+   transposition search succeeds first), but it should become a lazy
+   generator if fields grow.
+
+## Performance (v1.3)
+
+`generate_legal_transpositions` replaced the brute-force walk over
+permutations, giving identical pairings. Worst round per field size
+(7 rounds, random results):
+
+| Players | Before | After |
+|---|---|---|
+| 50 | 4.1 s | 0.4 s |
+| 75 | 112 s | 0.6 s |
+| 100 | did not finish | 1.3 s |
+| 150 | did not finish | 4.0 s |
+
+Remaining hot spots: `is_pairable` (networkx general matching, called
+for every C4 combination) and the D1 cap of 500 scored candidates.
 
 ## P1 — Test gaps
 
