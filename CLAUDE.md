@@ -11,35 +11,90 @@ Obey the FIDE handbook regulations from https://handbook.fide.com/chapter/C04032
 
 ## Project overview
 
-Two layers that only talk to each other through one file:
+```
+main.py                 thin shim -> frontend.main.main()  (keeps `python main.py` working)
+frontend/               PySide6 GUI: TournamentGUI.py, main.py
+backend/state/          tournament state: SwissTournament.py, Player.py, Game.py
+backend/bridge/         integration_bridge.py
+backend/engine/         FIDE Dutch pairing engine (pure; one function per file)
+tests/                  pytest suite for the backend (see "Testing")
+scripts/                dev scratch: _example_pairing.py, test.ipynb
+docs/                   FIDE_DEVIATIONS.md, project_structure.{py,txt}
+tournaments/            saved tournaments (also used as test fixtures)
+NEXT_STEPS.md           prioritized roadmap and known bugs
+```
 
-- **GUI / state layer** — `SwissTournament.py`, `Player.py`, `Game.py`,
-  `TournamentGUI.py`, `main.py`. Owns the tournament as the organizer
+Layers and the only allowed import directions:
+
+```
+frontend  ->  backend.state  ->  backend.bridge  ->  backend.engine
+```
+
+- **GUI** (`frontend/`) — widgets, dialogs, PDF export. Imports only
+  from `backend.state`. All mutation goes through `SwissTournament`
+  methods.
+- **State** (`backend/state/`) — owns the tournament as the organizer
   edits it: players, rounds, results, standings, save/load, late
-  entries, withdrawals.
-- **Pairing engine** — everything else except `integration_bridge.py`.
-  A stateless, pure-function implementation of FIDE Swiss pairing rules.
-  Input: `TournamentState`. Output: `List[Pairing]`. No PySide6 imports
-  belong in this layer, ever.
-- **`integration_bridge.py`** — the only file allowed to import from
-  both layers. Converts GUI `Player`/`SwissTournament` → engine
+  entries, withdrawals. Reaches the engine only via
+  `backend.bridge.integration_bridge.generate_pairings_for_gui`.
+- **Pairing engine** (`backend/engine/`) — a stateless, pure-function
+  implementation of FIDE Swiss pairing rules. Input: `TournamentState`.
+  Output: `List[Pairing]`. Never imports from `backend.state`,
+  `backend.bridge`, `frontend`, or PySide6.
+- **Bridge** (`backend/bridge/integration_bridge.py`) — the only module
+  that knows both sides. Converts the state-side `SwissTournament` and
+  its `Player`s (duck-typed, not imported) → engine
   `Player`/`TournamentState`, calls `pair_round()`, converts results
   back to `Game` dicts.
 
-If a change requires importing GUI code into the engine (or vice versa
-outside the bridge), stop and reconsider — that's a sign the change
-belongs in `integration_bridge.py` instead.
+These rules are enforced by `tests/test_architecture.py`. If a change
+requires importing state/GUI code into the engine (or engine code into
+state/GUI), stop and reconsider — that belongs in the bridge instead.
+
+**Two `Player` classes:** `backend/state/Player.py` and
+`backend/engine/Player.py` are separate classes. In v1.2 they started
+as identical copies; before that, a single `Player.py` was shared by
+both layers. They may now diverge. The bridge copies fields explicitly,
+so a new field needed by the engine must be added to the engine
+`Player` *and* passed in `convert_to_pairing_format`. Bug fixes to
+shared logic (e.g. `color_streak`) must be applied to the engine copy,
+and to the state copy only if state code calls it.
 
 ## Commands
 
-No test suite or lint config exists yet in this repo.
+- Install: `pip install -r requirements.txt` (PySide6, reportlab,
+  networkx, pytest).
+- Run the app: `python main.py` from the repo root (or
+  `python -m frontend.main`). Autosaves go to `./tournaments/`
+  relative to the working directory, so run from the repo root.
+- Run tests: `python -m pytest` (config in `pytest.ini`; puts the repo
+  root on `sys.path`; ~2 s). Single file: `python -m pytest tests/test_bye_eligibility.py`.
+- Exercise the engine standalone: `python -m scripts._example_pairing`
+  or `scripts/test.ipynb` (both currently broken by the
+  `load_tournament_from_json` bug, see NEXT_STEPS.md).
+- Regenerate the tree in `docs/project_structure.txt`:
+  `python docs/project_structure.py`.
+- No CI, formatter or linter config yet. If you add tooling or
+  dependencies, update `requirements.txt` and this file.
 
-- Run the app: `python main.py` (requires PySide6, reportlab).
-- Exercise the pairing engine standalone against a saved tournament:
-  `python _example_pairing.py` or `test.ipynb`.
-- There is no CI, formatter config, or `pyproject.toml`/`requirements.txt`
-  checked in — if you add dependencies or tooling, add them and update
-  this file.
+## Testing
+
+- `tests/helpers.py` has the builders: `make_player`/`make_state`
+  (engine players, opponents as a `set` like the bridge produces),
+  `new_tournament` + `FakeGui` (`start_next_round()` reads ratings from
+  the GUI in round 1), `play_round_white_wins`, `player_snapshot`, and
+  `assert_valid_round` (validates a `pair_round` result against an
+  untouched copy of its input — `pair_round` mutates `had_pairing_bye`
+  and TPN on the players it receives).
+- `conftest.py` seeds `random` and restores `config.initial_color`
+  per test, since round 1 pairing randomizes it globally.
+- Every `tournaments/*.json` is automatically a fixture for pairing,
+  replay and save/load tests. A new saved tournament is a new
+  regression case. Don't add files that are expected to fail there.
+- Known bugs are pinned as `@pytest.mark.xfail(strict=True)` tests
+  with reasons pointing to NEXT_STEPS.md. When you fix one, the test
+  XPASSes, which strict mode reports as a failure. Remove the marker
+  in the same change.
 
 ## Code style
 
@@ -67,6 +122,14 @@ introduce a second style.
   (`Bracket`, `SwissTournament`).
 - **snake_case** for functions/variables/files, **PascalCase** for
   classes, matching existing usage throughout.
+- **Absolute, package-qualified imports** of the single function/class
+  from its file: `from backend.engine.check_no_rematch import check_no_rematch`.
+  No relative imports, no flat `from pair_round import ...`. Keep
+  package `__init__.py` files docstring-only (no re-exports — a
+  re-exported `pair_round` function would shadow the `pair_round`
+  module). Exception: `config` is imported as a module
+  (`from backend.engine import config`) wherever its values are mutated
+  at runtime (`config.initial_color`), so all readers see the update.
 - Prefer explicit `for`/`if` loops with named intermediate variables over
   dense comprehensions in pairing logic — this code is dense FIDE-rule
   logic and needs to stay readable/debuggable over being terse. (Simple
@@ -145,7 +208,10 @@ never needs reverting.
    pairable, then `pair_bracket` → `find_valid_candidate` searches
    transpositions/exchanges for a legal pairing, `assign_colors_to_candidate`
    assigns colors.
-4. Leftover downfloaters after the last scoregroup get a bye.
+4. Leftover downfloaters after the last scoregroup get a bye. This
+   fallback does **not** check `had_pairing_bye` and can award several
+   byes in one round — it's how bracket-pairing failures currently
+   surface (see NEXT_STEPS.md P0-2).
 5. Output sorted by score, combined score, then TPN.
 
 ## Known rough edges (don't "clean up" silently in unrelated changes)
@@ -155,9 +221,13 @@ never needs reverting.
 - `is_pairable`'s C4 downfloat search is exponential in the worst case;
   fine at club-tournament sizes, flag if a task pushes toward large
   fields.
-- GUI and engine each define their own `Player` class by design — don't
-  "simplify" by merging them; that's what the bridge is for.
+- State and engine each have their own `Player` class (see "Project
+  overview") — don't "simplify" by merging them; that's what the
+  bridge is for.
 - Performance approximations that deviate from strict FIDE conformance
   (candidate-search early exit, partial quality-criteria scoring) are
-  tracked in `FIDE_DEVIATIONS.md`, not here — check it before touching
-  `find_valid_candidate.py` or `how_perfect_is_candidate.py`.
+  tracked in `docs/FIDE_DEVIATIONS.md`, not here — check it before
+  touching `find_valid_candidate.py` or `how_perfect_is_candidate.py`.
+- Confirmed bugs (each pinned by a strict-xfail test) and the roadmap
+  live in `NEXT_STEPS.md`. Fix them as their own task, not as a side
+  effect of unrelated changes.

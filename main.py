@@ -1,16 +1,9 @@
-import sys
-from PySide6.QtWidgets import QApplication
-from TournamentGUI import TournamentGUI
+"""Entry point kept at the repo root so `python main.py` keeps working.
 
+The real application entry point lives in frontend/main.py.
+"""
+from frontend.main import main
 
-def main():
-    app = QApplication(sys.argv)
-    app.setApplicationName("Schach im Schacht - Tournament Manager")
-    
-    window = TournamentGUI()
-    window.show()
-    
-    sys.exit(app.exec())
 
 if __name__ == "__main__":
     main()
