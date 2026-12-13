@@ -20,7 +20,7 @@ backend/engine/         FIDE Dutch pairing engine (pure; one function per file)
 tests/                  pytest suite for the backend (see "Testing")
 scripts/                dev scratch: _example_pairing.py, test.ipynb
 docs/                   FIDE_DEVIATIONS.md, project_structure.{py,txt}
-tournaments/            saved tournaments (also used as test fixtures; read-only for tests)
+tournaments/            local saved tournaments: real event data, NOT in git (*.json/*.pdf are ignored)
 NEXT_STEPS.md           prioritized roadmap and known bugs
 README.md, CHANGELOG.md user-facing docs; pyproject.toml packaging (`sistm` launcher)
 ```
@@ -100,11 +100,17 @@ engine calls them today.
   and TPN on the players it receives).
 - `conftest.py` seeds `random` and restores `config.initial_color`
   per test, since round 1 pairing randomizes it globally.
-- Every `tournaments/*.json` is automatically a fixture for pairing,
-  replay and save/load tests. A new saved tournament is a new
+- Every `tests/fixtures/*.json` (tracked, dummy names only) and, if
+  present, every local `tournaments/*.json` is automatically a fixture
+  for pairing, replay and save/load tests. A new fixture is a new
   regression case. Don't add files that are expected to fail there.
-- **Tests must never write to `tournaments/`.** These are real event
-  files. A session fixture in `conftest.py` fingerprints the folder and
+- **Never commit real tournament data.** The GitHub repo is public and
+  event files contain participants' names. `.gitignore` ignores
+  `*.json`/`*.pdf` except `tests/fixtures/`; anonymize a file before
+  adding it there.
+- **Tests must never write to `tournaments/` or `tests/fixtures/`.**
+  `tournaments/` is untracked, so there is no git copy to restore. A
+  session fixture in `conftest.py` fingerprints both folders and
   fails the run if anything changed. Write to `tmp_path`. GUI tests use
   the `window` fixture in `tests/test_gui_smoke.py`, which stubs
   autosave (`closeEvent` autosaves) and records message boxes instead

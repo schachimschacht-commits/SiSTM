@@ -1,0 +1,246 @@
+{
+  "name": "Swiss Tournament",
+  "total_rounds": 7,
+  "current_round": 4,
+  "created_date": "2026-07-04T09:08:51.008818",
+  "tournament_started": true,
+  "withdrawn_players": [],
+  "players": {
+    "san": {
+      "name": "san",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.5,
+      "buchholz": 3.5,
+      "sum_points": 2.0,
+      "opponents": [
+        "dcs",
+        "wsacds",
+        "bye"
+      ],
+      "colors": [
+        "B",
+        "W",
+        "bye"
+      ],
+      "tpn": 5,
+      "had_pairing_bye": true,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 0
+    },
+    "wsa": {
+      "name": "wsa",
+      "sex": "M",
+      "rating": 1200,
+      "score": 2.5,
+      "buchholz": 4.5,
+      "sum_points": 5.5,
+      "opponents": [
+        "dxs",
+        "dcs",
+        "wsacds"
+      ],
+      "colors": [
+        "W",
+        "W",
+        "B"
+      ],
+      "tpn": 6,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 0
+    },
+    "wsacds": {
+      "name": "wsacds",
+      "sex": "M",
+      "rating": 1200,
+      "score": 2.0,
+      "buchholz": 4.0,
+      "sum_points": 4.5,
+      "opponents": [
+        "bye",
+        "san",
+        "wsa"
+      ],
+      "colors": [
+        "bye",
+        "B",
+        "W"
+      ],
+      "tpn": 7,
+      "had_pairing_bye": true,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 0
+    },
+    "dxs": {
+      "name": "dxs",
+      "sex": "M",
+      "rating": 1200,
+      "score": 2.0,
+      "buchholz": 5.5,
+      "sum_points": 1.5,
+      "opponents": [
+        "wsa",
+        "paul",
+        "dcs",
+        "bye"
+      ],
+      "colors": [
+        "B",
+        "W",
+        "B",
+        "bye"
+      ],
+      "tpn": 3,
+      "had_pairing_bye": true,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 0
+    },
+    "dcs": {
+      "name": "dcs",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.5,
+      "buchholz": 5.0,
+      "sum_points": 3.5,
+      "opponents": [
+        "san",
+        "wsa",
+        "dxs"
+      ],
+      "colors": [
+        "W",
+        "B",
+        "W"
+      ],
+      "tpn": 2,
+      "had_pairing_bye": false,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 0
+    },
+    "paul": {
+      "name": "paul",
+      "sex": "M",
+      "rating": 1200,
+      "score": 1.5,
+      "buchholz": 1.0,
+      "sum_points": 2.0,
+      "opponents": [
+        "bye",
+        "dxs",
+        "benji"
+      ],
+      "colors": [
+        "bye",
+        "B",
+        "W"
+      ],
+      "tpn": 4,
+      "had_pairing_bye": true,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 1
+    },
+    "benji": {
+      "name": "benji",
+      "sex": "M",
+      "rating": 1200,
+      "score": 0.0,
+      "buchholz": 1.5,
+      "sum_points": 0.0,
+      "opponents": [
+        "bye",
+        "bye",
+        "paul"
+      ],
+      "colors": [
+        "bye",
+        "bye",
+        "B"
+      ],
+      "tpn": 1,
+      "had_pairing_bye": true,
+      "had_forfeit_win": false,
+      "late_entry_missed_rounds": 2
+    }
+  },
+  "rounds": [
+    [
+      {
+        "white": "dcs",
+        "black": "san",
+        "result": "1-0"
+      },
+      {
+        "white": "wsa",
+        "black": "dxs",
+        "result": "1-0"
+      },
+      {
+        "white": "wsacds",
+        "black": "BYE",
+        "result": "1-0"
+      }
+    ],
+    [
+      {
+        "white": "wsa",
+        "black": "dcs",
+        "result": "1-0"
+      },
+      {
+        "white": "san",
+        "black": "wsacds",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "dxs",
+        "black": "paul",
+        "result": "1/2-1/2"
+      }
+    ],
+    [
+      {
+        "white": "wsacds",
+        "black": "wsa",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "dcs",
+        "black": "dxs",
+        "result": "1/2-1/2"
+      },
+      {
+        "white": "paul",
+        "black": "benji",
+        "result": "1-0"
+      },
+      {
+        "white": "san",
+        "black": "BYE",
+        "result": "1-0"
+      }
+    ],
+    [
+      {
+        "white": "wsa",
+        "black": "paul",
+        "result": null
+      },
+      {
+        "white": "wsacds",
+        "black": "dcs",
+        "result": null
+      },
+      {
+        "white": "benji",
+        "black": "san",
+        "result": null
+      },
+      {
+        "white": "dxs",
+        "black": "BYE",
+        "result": "1-0"
+      }
+    ]
+  ]
+}

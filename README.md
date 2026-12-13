@@ -101,7 +101,7 @@ backend/state/    tournament state, save/load, result replay
 backend/bridge/   converts state <-> engine
 backend/engine/   FIDE Dutch pairing engine (pure Python, no GUI)
 tests/            pytest suite
-tournaments/      saved tournaments (also used as test fixtures)
+tournaments/      your saved tournaments (local only, not in git)
 ```
 
 ## License

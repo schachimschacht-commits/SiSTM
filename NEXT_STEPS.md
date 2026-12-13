@@ -177,7 +177,7 @@ for every C4 combination) and the D1 cap of 500 scored candidates.
    It also skips `had_forfeit_win`. Only `scripts/` use it, but it's
    the documented standalone entry point. Also point
    `scripts/_example_pairing.py` at a file that exists in
-   `tournaments/`.
+   `tests/fixtures/`.
 6. **GUI smoke tests** with `pytest-qt`: open the window, add players,
    pair round 1, enter results, save and reload.
 

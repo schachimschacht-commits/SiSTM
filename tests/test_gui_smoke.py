@@ -14,11 +14,11 @@ import frontend.TournamentGUI as gui_module
 from backend import __version__
 from backend.state.SwissTournament import SwissTournament
 from frontend.create_pairings_pdf import _format_points, _scores_before_last_round, create_pairings_pdf
-from tests.conftest import TOURNAMENTS_DIR
+from tests.conftest import FIXTURES_DIR
 from tests.helpers import new_tournament
 
-SOMMERFEST = TOURNAMENTS_DIR / "Schach im Schacht Sommerfest 2026_autosave.json"
-WITH_PENDING_BYE_ROUND = TOURNAMENTS_DIR / "Swiss Tournament_autosave.json"
+FINISHED = FIXTURES_DIR / "Test_autosave.json"
+WITH_PENDING_BYE_ROUND = FIXTURES_DIR / "Pending_bye_round.json"
 
 
 @pytest.fixture(scope="module")
@@ -72,7 +72,7 @@ def test_file_menu_has_open_print_and_export(window) -> None:
 
 
 def test_standings_columns(window, monkeypatch) -> None:
-    _load(window, SOMMERFEST, monkeypatch)
+    _load(window, FINISHED, monkeypatch)
     window.update_standings()
     table = window.standings_table
     headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
@@ -86,7 +86,7 @@ def test_standings_columns(window, monkeypatch) -> None:
 
 
 def test_pairings_pdf_is_written(tmp_path: Path) -> None:
-    tournament = SwissTournament.load_from_file(str(SOMMERFEST))
+    tournament = SwissTournament.load_from_file(str(FINISHED))
     out = tmp_path / "pairings.pdf"
     create_pairings_pdf(tournament, str(out))
     assert out.read_bytes().startswith(b"%PDF")

@@ -1,4 +1,4 @@
-"""pair_round on every saved tournament in tournaments/: no crash, valid output.
+"""pair_round on every saved tournament (tests/fixtures/, plus local tournaments/): no crash, valid output.
 
 Pairs the *next* round exactly as the GUI does: SwissTournament.start_next_round()
 increments current_round and then hands the tournament to the bridge.
@@ -30,7 +30,7 @@ def _load_for_next_round(path: Path) -> SwissTournament:
 
 
 def test_saved_tournaments_are_present() -> None:
-    assert len(SAVED) >= 5, "tournaments/ fixtures are missing"
+    assert len(SAVED) >= 5, "tests/fixtures/ tournaments are missing"
 
 
 @pytest.mark.parametrize("path", SAVED, ids=IDS)
