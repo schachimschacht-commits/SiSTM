@@ -1,6 +1,6 @@
 """TPN consistency between GUI state and engine; persistent initial colour.
 
-- TPNs follow ratings corrected in the table before round 1, and equal
+- TPNs follow ratings corrected before round 1, and equal
   the engine's round-1 numbering, so they don't change after round 1.
 - The initial colour (FIDE C.04.3 Art. 5.1) is drawn once before round 1,
   saved with the tournament, and handed to the engine every round.
@@ -22,7 +22,7 @@ def _engine_round_one_tpns(tournament: SwissTournament) -> dict:
 
 def test_tpns_follow_ratings_corrected_before_round_one() -> None:
     tournament = new_tournament(4, 3)            # P00 highest ... P03 lowest
-    tournament.gui.table_ratings = {"P03": 2500}  # organizer fixes a rating
+    tournament.update_player("P03", rating=2500)  # organizer fixes a rating
     play_round_white_wins(tournament)
 
     assert tournament.players["P03"].rating == 2500
@@ -32,7 +32,8 @@ def test_tpns_follow_ratings_corrected_before_round_one() -> None:
 
 def test_gui_tpns_equal_engine_round_one_tpns() -> None:
     tournament = new_tournament(7, 3)
-    tournament.gui.table_ratings = {"P05": 2100, "P01": 1500}
+    tournament.update_player("P05", rating=2100)
+    tournament.update_player("P01", rating=1500)
     play_round_white_wins(tournament)
     gui_tpns = {name: p.tpn for name, p in tournament.players.items()}
     assert gui_tpns == _engine_round_one_tpns(tournament)

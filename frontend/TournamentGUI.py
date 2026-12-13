@@ -16,12 +16,11 @@ from reportlab.lib import colors
 from PySide6.QtWidgets import QHeaderView
 
 from backend import __version__
-from backend.state.SwissTournament import SwissTournament
+from backend.state.SwissTournament import SwissTournament, ALLOWED_SEXES, MAX_RATING
 from frontend.autosave_directory import autosave_directory
 from frontend.create_pairings_pdf import create_pairings_pdf
 
 FIDE_HANDBOOK_URL = "https://handbook.fide.com/chapter/C0403202602"
-MAX_RATING = 3500
 
 
 class TournamentGUI(QMainWindow):
@@ -206,9 +205,9 @@ class TournamentGUI(QMainWindow):
         add_layout.addWidget(self.player_name_entry)
         
         add_layout.addWidget(QLabel("Sex:"))
-        self.player_sex_entry = QLineEdit("M")
-        self.player_sex_entry.setMaximumWidth(50)
-        self.player_sex_entry.returnPressed.connect(self.add_player)
+        self.player_sex_entry = QComboBox()
+        self.player_sex_entry.addItems(list(ALLOWED_SEXES))
+        self.player_sex_entry.setToolTip("M = male, W = female, D = diverse")
         add_layout.addWidget(self.player_sex_entry)
         
         add_layout.addWidget(QLabel("Rating:"))
@@ -234,6 +233,8 @@ class TournamentGUI(QMainWindow):
         self.players_table.setSelectionBehavior(QTableWidget.SelectRows)
         self.players_table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.players_table.customContextMenuRequested.connect(self.show_players_context_menu)
+        # Every edit goes straight to the tournament (no read-back later).
+        self.players_table.itemChanged.connect(self.on_player_item_changed)
 
         list_layout.addWidget(self.players_table)
         
@@ -411,6 +412,24 @@ class TournamentGUI(QMainWindow):
         
         if not name:
             name = "Swiss Tournament"
+
+        # The autosave file is named after the tournament: a new tournament
+        # with an existing name would overwrite that tournament's file.
+        existing = self._autosave_path(name)
+        if existing.exists():
+            reply = QMessageBox.question(
+                self,
+                "Tournament name already used",
+                f"A saved tournament named '{name}' already exists:\n{existing}\n\n"
+                "Creating a new tournament with this name will overwrite it "
+                "when autosaving. Continue anyway?\n\n"
+                "(Choose 'No' and pick another name, or open the existing "
+                "tournament via File > Open.)",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No
+            )
+            if reply != QMessageBox.Yes:
+                return
         
         self.tournament = SwissTournament(name, rounds, gui = self)
         self.setup_status.setText(f"Tournament '{name}' created with {rounds} rounds")
@@ -434,15 +453,8 @@ class TournamentGUI(QMainWindow):
             QMessageBox.critical(self, "Error", "Please enter a player name")
             return
         
-        try:
-            sex = str(self.player_sex_entry.text())
-        except ValueError:
-            sex = 'M'
-        
-        try:
-            rating = int(self.player_rating_entry.text())
-        except ValueError:
-            rating = 1200
+        sex = self.player_sex_entry.currentText()
+        rating = self.player_rating_entry.text().strip()
         
         # Check if tournament has started and warn user
         if self.tournament.tournament_started:
@@ -459,9 +471,18 @@ class TournamentGUI(QMainWindow):
             if reply == QMessageBox.No:
                 return
         
-        if self.tournament.add_player(name, sex, rating, score=0.0):
+        try:
+            added = self.tournament.add_player(name, sex, rating, score=0.0)
+        except ValueError as e:
+            QMessageBox.warning(self, "Check player", str(e))
+            return
+        if not added:
+            QMessageBox.warning(self, "Check player", f"A player named '{name}' already exists.")
+            return
+        if added:
+            rating = self.tournament.players[name].rating
             self.player_name_entry.clear()
-            self.player_sex_entry.setText("M")
+            self.player_sex_entry.setCurrentText("M")
             self.player_rating_entry.setText("1200")
             self.update_players_list()
             self.update_round_info()
@@ -489,8 +510,7 @@ class TournamentGUI(QMainWindow):
         row = item.row()
         self.players_table.selectRow(row)
 
-        name_item = self.players_table.item(row, 0)
-        player_name = name_item.text().split(" (")[0]
+        player_name = self._player_name_at(row)
 
         menu = QMenu(self)
 
@@ -519,7 +539,7 @@ class TournamentGUI(QMainWindow):
             QMessageBox.warning(self, "Warning", "Select a player to remove")
             return
         
-        player_name = self.players_table.item(current_row, 0).text()
+        player_name = self._player_name_at(current_row)
         if self.tournament.remove_player(player_name):
             self.update_players_list()
             self.update_round_info()
@@ -537,9 +557,7 @@ class TournamentGUI(QMainWindow):
             QMessageBox.warning(self, "Warning", "Select a player to withdraw")
             return
         
-        player_name_item = self.players_table.item(current_row, 0).text()
-        # Remove any status indicators
-        player_name = player_name_item.split(" (")[0]
+        player_name = self._player_name_at(current_row)
         
         if self.tournament.is_withdrawn(player_name):
             QMessageBox.information(self, "Info", f"{player_name} is already withdrawn")
@@ -575,8 +593,7 @@ class TournamentGUI(QMainWindow):
             QMessageBox.warning(self, "Warning", "Select a player to reinstate")
             return
         
-        player_name_item = self.players_table.item(current_row, 0).text()
-        player_name = player_name_item.split(" (")[0]
+        player_name = self._player_name_at(current_row)
         
         if not self.tournament.is_withdrawn(player_name):
             QMessageBox.information(self, "Info", f"{player_name} is not withdrawn")
@@ -590,6 +607,14 @@ class TournamentGUI(QMainWindow):
             self.schedule_auto_save()
             
     def update_players_list(self):
+        # Filling the table must not look like user edits.
+        self.players_table.blockSignals(True)
+        try:
+            self._fill_players_table()
+        finally:
+            self.players_table.blockSignals(False)
+
+    def _fill_players_table(self):
         self.players_table.setRowCount(0)
         
         if self.tournament:
@@ -597,30 +622,33 @@ class TournamentGUI(QMainWindow):
                 row = self.players_table.rowCount()
                 self.players_table.insertRow(row)
                 
-                # Build player name with status
-                player_name = player.name
+                # The name cell holds only the name (it is editable); the
+                # status is shown as colour and tooltip instead.
                 status = "Active"
                 
                 # Check if withdrawn
                 if self.tournament.is_withdrawn(player.name):
-                    player_name = f"{player.name} (WITHDRAWN)"
                     status = "Withdrawn"
                 # Check if late entry
                 elif self.tournament.tournament_started and len(player.opponents) > 0:
                     early_byes = sum(1 for i, opp in enumerate(player.opponents) 
                                    if i < self.tournament.current_round and opp == 'bye')
                     if early_byes > 0 and player.score == 0:
-                        player_name = f"{player.name} (Late Entry)"
                         status = "Late Entry"
                 
-                name_item = QTableWidgetItem(player_name)
+                name_item = QTableWidgetItem(player.name)
+                name_item.setData(Qt.UserRole, player.name)
+                name_item.setToolTip(f"{status} - double-click to rename")
+                if status == "Withdrawn":
+                    name_item.setForeground(QColor(220, 53, 69))
+                elif status == "Late Entry":
+                    name_item.setForeground(QColor(230, 126, 34))
                 sex_item = QTableWidgetItem(player.sex)
+                sex_item.setToolTip("M = male, W = female, D = diverse")
                 rating_item = QTableWidgetItem(str(player.rating))
-                # Names are keys and can't be renamed here. Sex and rating
-                # are read back when round 1 starts and fixed afterwards.
-                name_item.setFlags(name_item.flags() & ~Qt.ItemIsEditable)
+                # Names and sex can always be corrected. Ratings are fixed
+                # with the TPNs once round 1 is paired.
                 if self.tournament.tournament_started:
-                    sex_item.setFlags(sex_item.flags() & ~Qt.ItemIsEditable)
                     rating_item.setFlags(rating_item.flags() & ~Qt.ItemIsEditable)
                 self.players_table.setItem(row, 0, name_item)
                 self.players_table.setItem(row, 1, sex_item)
@@ -658,11 +686,9 @@ class TournamentGUI(QMainWindow):
         if not self.tournament:
             return
 
-        name_item = self.players_table.item(row, 0)
-        if not name_item:
+        player_name = self._player_name_at(row)
+        if not player_name:
             return
-
-        player_name = name_item.text().split(" (")[0]
 
         # Active selected
         if new_status == "Active":
@@ -692,9 +718,6 @@ class TournamentGUI(QMainWindow):
             QMessageBox.critical(self, "Error", "Need at least 2 active players to start a round")
             return
 
-        if not self.tournament.tournament_started and not self.validate_player_table():
-            return
-
         try:
             started = self.tournament.start_next_round()
         except ValueError as e:
@@ -717,27 +740,54 @@ class TournamentGUI(QMainWindow):
         else:
             QMessageBox.information(self, "Info", "Tournament is complete!")
             
-    def validate_player_table(self) -> bool:
-        """Check ratings/sex typed into the player table before round 1.
+    def _player_name_at(self, row: int) -> str | None:
+        """Return the tournament's name for a players-table row (None if empty)."""
+        item = self.players_table.item(row, 0)
+        if item is None:
+            return None
+        return item.data(Qt.UserRole)
 
-        Shows a warning naming the first bad row and returns False, instead
-        of letting start_next_round() fail on the value.
+    def on_player_item_changed(self, item: QTableWidgetItem) -> None:
+        """Write an edited name/sex/rating cell to the tournament immediately.
+
+        Invalid input is rejected with a warning and the cell is reset to the
+        stored value. All views are refreshed afterwards (deferred, because
+        the table can't be rebuilt from inside its own itemChanged signal).
         """
-        for row in range(self.players_table.rowCount()):
-            name = self.players_table.item(row, 0).text()
-            rating_text = self.players_table.item(row, 2).text().strip()
-            sex_text = self.players_table.item(row, 1).text().strip()
-            problem = None
-            if not rating_text.isdigit() or not 0 <= int(rating_text) <= MAX_RATING:
-                problem = f"Rating '{rating_text}' is not a whole number between 0 and {MAX_RATING}."
-            elif not sex_text:
-                problem = "Sex is empty."
-            if problem:
-                self.tabs.setCurrentIndex(1)
-                self.players_table.selectRow(row)
-                QMessageBox.warning(self, "Check player list", f"{name}: {problem}")
-                return False
-        return True
+        if not self.tournament:
+            return
+        name = self._player_name_at(item.row())
+        if name is None:
+            return
+        text = item.text().strip()
+        try:
+            if item.column() == 0:
+                self.tournament.rename_player(name, text)
+                message = f"Renamed {name} to {text}" if text != name else ""
+            elif item.column() == 1:
+                self.tournament.update_player(name, sex=text)
+                message = f"{name}: sex set to {self.tournament.players[name].sex}"
+            elif item.column() == 2:
+                self.tournament.update_player(name, rating=text)
+                message = f"{name}: rating set to {self.tournament.players[name].rating}"
+            else:
+                return
+        except ValueError as e:
+            QMessageBox.warning(self, "Check player", f"{name}: {e}")
+            QTimer.singleShot(0, self.update_players_list)
+            return
+        QTimer.singleShot(0, self.refresh_after_player_edit)
+        if message:
+            self.players_status.setText(message)
+        self.schedule_auto_save()
+
+    def refresh_after_player_edit(self) -> None:
+        """Redraw every view that shows player names or ratings."""
+        self.update_players_list()
+        self.update_standings()
+        if self.tournament and self.tournament.rounds:
+            self.update_results_table()
+            self.update_history_controls()
 
     def export_pairings_pdf(self):
         """Save the current round's pairing list as a PDF (for the venue wall)."""
@@ -1136,12 +1186,17 @@ class TournamentGUI(QMainWindow):
         self.auto_save_timer.stop()
         self.auto_save_timer.start(2000)
         
+    @staticmethod
+    def _autosave_path(tournament_name: str):
+        """Return the autosave file path for a tournament name."""
+        safe_name = "".join(c for c in tournament_name if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        return autosave_directory() / f"{safe_name}_autosave.json"
+
     def auto_save(self):
         """Auto-save tournament data"""
         if self.tournament:
             try:
-                safe_name = "".join(c for c in self.tournament.name if c.isalnum() or c in (' ', '-', '_')).rstrip()
-                filename = autosave_directory() / f"{safe_name}_autosave.json"
+                filename = self._autosave_path(self.tournament.name)
                 self.tournament.save_to_file(str(filename))
                 self.statusBar().showMessage(f"Autosaved to {filename}", 5000)
             except Exception as e:
@@ -1390,11 +1445,3 @@ class TournamentGUI(QMainWindow):
         if self.tournament:
             self.auto_save()
         event.accept()
-
-
-    def get_rating_of_player(self, r, c):
-        return int(self.players_table.item(r, c).text())
-    
-    def get_sex_of_player(self, r, c):
-        return self.players_table.item(r, c).text()
-    

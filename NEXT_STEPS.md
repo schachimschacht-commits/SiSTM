@@ -185,13 +185,15 @@ for every C4 combination) and the D1 cap of 500 scored candidates.
 
 ## P2 — GUI improvements
 
-1. **Remove the state → GUI dependency in round 1.**
-   `SwissTournament.start_next_round()` calls
-   `self.gui.get_rating_of_player(row, 2)` and relies on table row
-   order matching dict insertion order. Instead, have the GUI push
-   edits through a `SwissTournament.update_player(name, rating, sex)`
-   method. Then `SwissTournament` no longer needs a `gui` reference,
-   and tests no longer need `FakeGui`.
+1. ✅ **Done in 1.3.0: state → GUI dependency removed.** The GUI pushes
+   edits through `update_player` / `rename_player`. Leftover cleanup:
+   `SwissTournament` still accepts and stores an unused `gui`
+   argument (and tests pass a `FakeGui`); drop both in one change.
+   **Player roster (later):** a club-wide player list reused across
+   tournaments (pick instead of type). That's where a small database
+   (SQLite) or a roster JSON fits; the per-tournament JSON stays.
+   Before that, give players a stable ID instead of using the name as
+   key, so renames don't have to rewrite every reference.
 2. **Manual pairing for unpairable rounds** (most important GUI gap):
    since v1.2 the GUI shows
    the `UnpairableRoundError` message (Art. 1.9.3). The arbiter still

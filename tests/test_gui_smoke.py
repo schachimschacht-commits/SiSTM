@@ -111,41 +111,113 @@ def test_format_points(points: float, text: str) -> None:
 
 def _gui_tournament(window, n: int = 4) -> SwissTournament:
     tournament = new_tournament(n, 3)
-    tournament.gui = window            # round 1 reads ratings from this table
+    tournament.gui = window
     window.tournament = tournament
     window.update_players_list()
     return tournament
 
 
-def test_bad_rating_blocks_round_one(window) -> None:
-    tournament = _gui_tournament(window)
-    window.players_table.item(2, 2).setText("15OO")
-    window.start_round()
-    assert tournament.current_round == 0
-    assert not tournament.tournament_started
-    kind, _, text = window.shown[-1]
-    assert kind == "warning"
-    assert "15OO" in text
+def _row_of(window, name: str) -> int:
+    for row in range(window.players_table.rowCount()):
+        if window._player_name_at(row) == name:
+            return row
+    raise LookupError(name)
 
 
-def test_valid_table_starts_round_and_locks_ratings(window) -> None:
+def test_table_edits_reach_the_tournament_immediately(window, tmp_path: Path) -> None:
+    # The v1.3 bug: edits lived only in the table until round 1, so a save
+    # before the start lost them.
     tournament = _gui_tournament(window)
-    window.players_table.item(3, 2).setText("2500")      # correction before start
-    window.start_round()
-    assert tournament.current_round == 1
+    window.players_table.item(_row_of(window, "P03"), 2).setText("2500")
+    window.players_table.item(_row_of(window, "P02"), 1).setText("w")
+    window.players_table.item(_row_of(window, "P01"), 0).setText("Anna Example")
     assert tournament.players["P03"].rating == 2500
     assert tournament.players["P03"].tpn == 1
+    assert tournament.players["P02"].sex == "W"
+    assert "Anna Example" in tournament.players and "P01" not in tournament.players
+
+    path = tmp_path / "t.json"
+    tournament.save_to_file(str(path))
+    loaded = SwissTournament.load_from_file(str(path))
+    assert loaded.players["P03"].rating == 2500
+    assert loaded.players["P02"].sex == "W"
+    assert "Anna Example" in loaded.players
+
+
+def test_bad_rating_is_rejected_and_reset(window, app) -> None:
+    tournament = _gui_tournament(window)
+    row = _row_of(window, "P02")
+    old = tournament.players["P02"].rating
+    window.players_table.item(row, 2).setText("15OO")
+    kind, _, text = window.shown[-1]
+    assert kind == "warning" and "15OO" in text
+    assert tournament.players["P02"].rating == old
+    app.processEvents()                                  # deferred table reset
+    assert window.players_table.item(_row_of(window, "P02"), 2).text() == str(old)
+
+
+def test_duplicate_name_is_rejected(window) -> None:
+    tournament = _gui_tournament(window)
+    window.players_table.item(_row_of(window, "P01"), 0).setText("P02")
+    assert window.shown[-1][0] == "warning"
+    assert set(tournament.players) == {"P00", "P01", "P02", "P03"}
+
+
+def test_after_start_only_ratings_are_locked(window) -> None:
+    tournament = _gui_tournament(window)
+    window.start_round()
+    assert tournament.current_round == 1
     window.update_players_list()
     for row in range(window.players_table.rowCount()):
-        for col in (0, 1, 2):
-            flags = window.players_table.item(row, col).flags()
-            assert not flags & Qt.ItemIsEditable
+        assert window.players_table.item(row, 0).flags() & Qt.ItemIsEditable
+        assert window.players_table.item(row, 1).flags() & Qt.ItemIsEditable
+        assert not window.players_table.item(row, 2).flags() & Qt.ItemIsEditable
 
 
-def test_names_are_never_editable_before_start(window) -> None:
-    _gui_tournament(window)
-    assert not window.players_table.item(0, 0).flags() & Qt.ItemIsEditable
-    assert window.players_table.item(0, 2).flags() & Qt.ItemIsEditable
+def test_rename_after_start_updates_round_views(window, app) -> None:
+    tournament = _gui_tournament(window)
+    window.start_round()
+    window.players_table.item(_row_of(window, "P00"), 0).setText("Bob")
+    app.processEvents()
+    games = tournament.rounds[-1]
+    assert any("Bob" in (g.white, g.black) for g in games)
+    shown_names = set()
+    for row in range(window.standings_table.rowCount()):
+        shown_names.add(window.standings_table.item(row, 1).text())
+    assert "Bob" in shown_names and "P00" not in shown_names
+
+
+def _create(window, monkeypatch, tmp_path: Path, answer) -> List[str]:
+    asked: List[str] = []
+    monkeypatch.setattr(gui_module, "autosave_directory", lambda: tmp_path)
+    monkeypatch.setattr(gui_module.QMessageBox, "question",
+                        staticmethod(lambda parent, title, text, *a: asked.append(text) or answer))
+    window.name_entry.setText("Club Night")
+    window.rounds_entry.setText("5")
+    window.create_tournament()
+    return asked
+
+
+def test_create_tournament_warns_before_overwriting_an_autosave(window, monkeypatch, tmp_path: Path) -> None:
+    (tmp_path / "Club Night_autosave.json").write_text("{}")
+    asked = _create(window, monkeypatch, tmp_path, gui_module.QMessageBox.No)
+    assert len(asked) == 1 and "Club Night" in asked[0]
+    assert window.tournament is None
+
+
+def test_create_tournament_with_new_name_does_not_ask(window, monkeypatch, tmp_path: Path) -> None:
+    asked = _create(window, monkeypatch, tmp_path, gui_module.QMessageBox.No)
+    assert asked == []
+    assert window.tournament.name == "Club Night"
+
+
+def test_add_player_rejects_bad_rating(window) -> None:
+    tournament = _gui_tournament(window)
+    window.player_name_entry.setText("New")
+    window.player_rating_entry.setText("abc")
+    window.add_player()
+    assert "New" not in tournament.players
+    assert window.shown[-1][0] == "warning"
 
 
 def test_autosave_directory_prefers_local_tournaments_folder(tmp_path: Path, monkeypatch) -> None:

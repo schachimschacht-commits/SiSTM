@@ -93,8 +93,8 @@ engine calls them today.
 
 - `tests/helpers.py` has the builders: `make_player`/`make_state`
   (engine players, opponents as a `set` like the bridge produces),
-  `new_tournament` + `FakeGui` (`start_next_round()` reads ratings from
-  the GUI in round 1), `play_round_white_wins`, `player_snapshot`, and
+  `new_tournament` + `FakeGui` (a placeholder for the `gui` slot;
+  the state never reads from the GUI), `play_round_white_wins`, `player_snapshot`, and
   `assert_valid_round` (validates a `pair_round` result against an
   untouched copy of its input — `pair_round` mutates `had_pairing_bye`
   and TPN on the players it receives).

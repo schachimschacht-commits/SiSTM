@@ -33,25 +33,13 @@ def make_state(players: List[EnginePlayer], round_number: int) -> TournamentStat
 class FakeGui:
     """Stand-in for TournamentGUI.
 
-    `SwissTournament.start_next_round()` reads ratings/sex back from the GUI
-    table in round 1. This returns the values already stored on the players,
-    in insertion order (the GUI's row order).
+    The tournament no longer reads anything back from the GUI (edits are
+    pushed via `update_player`/`rename_player`); this only fills the
+    `gui` slot the way the real window does.
     """
 
     def __init__(self) -> None:
         self.tournament: SwissTournament | None = None
-        # Simulates ratings edited in the GUI table: name -> rating.
-        self.table_ratings: Dict[str, int] = {}
-
-    def _row(self, row: int):
-        return list(self.tournament.players.values())[row]
-
-    def get_rating_of_player(self, row: int, column: int) -> int:
-        player = self._row(row)
-        return self.table_ratings.get(player.name, player.rating)
-
-    def get_sex_of_player(self, row: int, column: int) -> str:
-        return self._row(row).sex
 
 
 def new_tournament(n_players: int, total_rounds: int, name: str = "test") -> SwissTournament:

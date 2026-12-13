@@ -12,6 +12,15 @@ from backend.bridge.integration_bridge import generate_pairings_for_gui
 from backend.state.Player import Player
 from backend.state.Game import Game
 
+MAX_RATING = 3500
+# M = male, W = female (weiblich), D = diverse. Shown in the standings
+# (best non-M player is highlighted); never used for pairing.
+ALLOWED_SEXES = ('M', 'W', 'D')
+# Also accepted when typed, stored as the value (English F = female).
+SEX_ALIASES = {'F': 'W'}
+# Sentinels the state and engine use in place of a player name.
+RESERVED_NAMES = ('BYE', 'bye')
+
 
 class SwissTournament:
     """Swiss system tournament manager with FIDE pairing"""
@@ -31,7 +40,14 @@ class SwissTournament:
         self.initial_color: str | None = None
         
     def add_player(self, name: str, sex: str, rating: int, score: float) -> bool:
-        """Add a player to the tournament"""
+        """Add a player to the tournament.
+
+        Returns False if the name is already taken. Raises ValueError for an
+        invalid name, sex or rating (see `_validated_*`).
+        """
+        name = self._validated_name(name)
+        sex = self._validated_sex(sex)
+        rating = self._validated_rating(rating)
         if name in self.players:
             return False
         
@@ -79,6 +95,107 @@ class SwissTournament:
         
         return True
     
+    def update_player(self, name: str, sex: str | None = None, rating: int | None = None) -> None:
+        """Change a player's sex and/or rating; the GUI calls this on every edit.
+
+        Sex can be corrected at any time (it never affects pairing). The
+        rating is fixed once the tournament has started, because the TPNs
+        are fixed from round 1 (FIDE C.04.3 Art. 1.2). Before the start,
+        TPNs are renumbered so they always match the ratings.
+
+        Args:
+            name: current name of the player.
+            sex: new sex, one of ALLOWED_SEXES (case-insensitive), or None.
+            rating: new rating, 0..MAX_RATING, or None.
+
+        Raises:
+            KeyError: unknown player.
+            ValueError: invalid value, or a rating change after the start.
+        """
+        player = self.players[name]
+        if sex is not None:
+            player.sex = self._validated_sex(sex)
+        if rating is not None:
+            rating = self._validated_rating(rating)
+            if rating != player.rating:
+                if self.tournament_started:
+                    raise ValueError("Ratings are fixed once the tournament has started.")
+                player.rating = rating
+                self._assign_tpns_by_rating()
+
+    def rename_player(self, old_name: str, new_name: str) -> None:
+        """Rename a player everywhere the name is stored.
+
+        Names are the player's key: in `players`, in every opponents list,
+        in each Game of `rounds` and in `withdrawn_players`. All of them
+        are updated, and the player keeps their position in `players`.
+        Allowed before and after the start (fixing typos must be possible).
+
+        Raises:
+            KeyError: unknown player.
+            ValueError: invalid new name, or already used by another player.
+        """
+        if old_name not in self.players:
+            raise KeyError(old_name)
+        new_name = self._validated_name(new_name)
+        if new_name == old_name:
+            return
+        if new_name in self.players:
+            raise ValueError(f"A player named '{new_name}' already exists.")
+
+        renamed: Dict[str, Player] = {}
+        for key, player in self.players.items():
+            if key == old_name:
+                player.name = new_name
+                renamed[new_name] = player
+            else:
+                renamed[key] = player
+        self.players = renamed
+
+        for player in self.players.values():
+            for idx, opponent in enumerate(player.opponents):
+                if opponent == old_name:
+                    player.opponents[idx] = new_name
+        for round_games in self.rounds:
+            for game in round_games:
+                if game.white == old_name:
+                    game.white = new_name
+                if game.black == old_name:
+                    game.black = new_name
+        if old_name in self.withdrawn_players:
+            self.withdrawn_players.remove(old_name)
+            self.withdrawn_players.add(new_name)
+        # Before the start, equal ratings are ordered by name.
+        if not self.tournament_started:
+            self._assign_tpns_by_rating()
+
+    @staticmethod
+    def _validated_name(name: str) -> str:
+        """Return the stripped name; raise ValueError if empty or reserved."""
+        name = str(name).strip()
+        if not name:
+            raise ValueError("The name must not be empty.")
+        if name in RESERVED_NAMES:
+            raise ValueError(f"'{name}' is reserved and can't be used as a player name.")
+        return name
+
+    @staticmethod
+    def _validated_sex(sex: str) -> str:
+        """Return the sex in upper case; raise ValueError if not in ALLOWED_SEXES."""
+        normalized = str(sex).strip().upper()
+        normalized = SEX_ALIASES.get(normalized, normalized)
+        if normalized not in ALLOWED_SEXES:
+            raise ValueError(f"Sex '{sex}' must be one of {', '.join(ALLOWED_SEXES)}.")
+        return normalized
+
+    @staticmethod
+    def _validated_rating(rating: int | str) -> int:
+        """Return the rating as int; raise ValueError unless a whole number in 0..MAX_RATING."""
+        text = str(rating).strip()
+        if not text.isdigit() or not 0 <= int(text) <= MAX_RATING:
+            raise ValueError(f"Rating '{rating}' is not a whole number between 0 and {MAX_RATING}.")
+        return int(text)
+
     def withdraw_player(self, name: str) -> bool:
         """Withdraw a player from future pairings"""
         if name not in self.players:
@@ -111,13 +228,8 @@ class SwissTournament:
         self.current_round += 1
         
         if self.current_round == 1:
-            r = 0
-            for p in self.players.values():
-                p.rating = self.gui.get_rating_of_player(r, 2)
-                p.sex = self.gui.get_sex_of_player(r, 1)
-                r += 1
-            # Ratings may have been corrected in the table since the
-            # players were added; TPNs must follow (and stay fixed after).
+            # Withdrawals before the start change the numbering; TPNs are
+            # fixed from here on.
             self._assign_tpns_by_rating()
             if self.initial_color is None:
                 self.initial_color = random.choice(['W', 'B'])

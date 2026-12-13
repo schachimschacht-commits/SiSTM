@@ -23,8 +23,17 @@
 ### GUI
 - Printable pairing list (PDF, Ctrl+P).
 - Standings show rank, rating, points, Buchholz, progressive score.
-- Player ratings are validated before round 1; names, ratings and sex
-  are locked once the tournament has started.
+- **Player edits are saved immediately.** Name, sex and rating changes
+  in the player table go straight to the tournament (and the next
+  autosave). Before, they only reached it when round 1 started, so
+  saving earlier lost them. Invalid values are rejected on entry.
+- **Players can be renamed** at any time (double-click the name), also
+  after the start: pairings, history, standings and withdrawals follow.
+  Ratings are locked once round 1 is paired; sex stays editable.
+- Sex is chosen from M / W / D (F is accepted as W).
+- Creating a tournament whose name already has an autosave asks before
+  overwriting it. Before, the default name "Swiss Tournament" silently
+  replaced the previous tournament of that name.
 - File menu: Open (Ctrl+O), Print Pairings, Export Report (Ctrl+E).
   Help → About.
 - Autosave falls back to `Documents/SiSTM` when `./tournaments` doesn't
